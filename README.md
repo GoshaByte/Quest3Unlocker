@@ -8,7 +8,7 @@ Offline self-test (`Quest3Unlocker.exe --check`, no headset required):
 [ok] adb/fastboot binaries present
 [ok] Tiramisu + device helper binaries present
 [ok] keymaster/libqsee runtime data present
-[ok] syspatch.json: 4 blocks per slot, hashes/offsets consistent, common blocks identical
+[ok] syspatch.json: 4 blocks per build, hashes/offsets consistent, common blocks identical
 [ok] vbmeta images (AVB0, stock flags 0) + boot zlib images (SHA-256 round-trip)
 [ok] keymaster ROP builders: stage-0 + OVR read/write chains compose offline
 [ok] self-test PASSED (6 groups)
@@ -146,7 +146,7 @@ Tested build environment: Python 3.14.7 x64, PyInstaller 6.22.3, Unicorn 2.1.4, 
 
 The scripts in `tools/` are optional asset-regeneration helpers and are not needed to build or run the tool:
 
-- `tools/prep_images.py` regenerates `src/assets/images/` (zlib-compressed patched boot images for slots A/B, stock vbmeta images, `manifest.json`) from the original image dumps.
+- `tools/prep_images.py` regenerates `src/assets/images/` (zlib-compressed patched boot images per supported build, stock vbmeta images, `manifest.json`) from the original image dumps.
 - `tools/gen_syspatch.py` regenerates `src/assets/syspatch.json` from the stock/patched system image dumps.
 
 Both expect the original dumps in a local `dumps/` directory (override with the `Q3_DIAG` / `Q3_DUMPS` environment variables, or pass explicit paths to `gen_syspatch.py`). Those raw dumps are not part of the repository; the generated data they produce is already committed under `src/assets/` and checked by the self-test.
@@ -168,8 +168,8 @@ quest3-unlocker/
       bin/                 adb.exe, fastboot.exe, AdbWinApi.dll, AdbWinUsbApi.dll, libwinpthread-1.dll
       tiramisu/            libtiramisu.so, tiramisu-root, ksud, kernelsu-quest.ko, SukiSU_Nova.apk
       device/              cc_passthrough, rpmb_dump, rb_bl
-      images/              boot_{a,b}_p2.img.zlib, vbmeta_{a,b}_stock.img, vbmeta_system_{a,b}_stock.img, manifest.json
-      syspatch.json        per-slot 4-block system patch delta (before/after blocks + hashes)
+      images/              boot_<build>_p2.img.zlib, vbmeta_<build>_stock.img, vbmeta_system_<build>_stock.img, manifest.json
+      syspatch.json        per-build 4-block system patch delta (before/after blocks + hashes)
     tw/                    patched copies of the keymaster/libqsee chain builder modules + runtime data
   tools/
     gen_syspatch.py        builds/validates syspatch.json
@@ -183,14 +183,14 @@ The release executable is built to `dist\Quest3Unlocker.exe` (ignored by git; at
 | Asset | Size | SHA-256 |
 | --- | --- | --- |
 | `Quest3Unlocker.exe` (v1.0.0) | 128,996,081 | `4684805574cfaf342660cef89f837d27f28eca9bf76a23abfef2ebe5e1894532` |
-| Patched boot, slot A (`boot_a_p2.img`) | 100,663,296 | `c4ce9aa9b09aa08ac671c66f91f002321a3ecf0cd1c3d3f6300477c32c21036f` |
-| Patched boot, slot B (`boot_b_p2.img`) | 100,663,296 | `a245450f12e5df4df88c89371bfd9f969e7d30a89c54a5917aa6892bc9709752` |
-| Stock vbmeta A | 65,536 | `7abdb4dc6b79600f...` (flags 0, flashed with disable flags -> 3) |
-| Stock vbmeta_system A | 65,536 | `da485dea6c851afb...` |
-| Stock vbmeta B | 65,536 | `cf651c7f6efc155b...` |
-| Stock vbmeta_system B | 65,536 | `8a421bc3ed130c9a...` |
-| Stock `/system` A / final | 961,753,088 | `1bdda87cdb71922a...` / `49d497814adef5a7...` |
-| Stock `/system` B / final | 961,753,088 | `f02efbd8ccd5ecbe...` / `32ce24bb519ab1be...` |
+| Patched boot, `53145330044500520` (`boot_53145330044500520_p2.img`) | 100,663,296 | `c4ce9aa9b09aa08ac671c66f91f002321a3ecf0cd1c3d3f6300477c32c21036f` |
+| Patched boot, `53145330037100520` (`boot_53145330037100520_p2.img`) | 100,663,296 | `a245450f12e5df4df88c89371bfd9f969e7d30a89c54a5917aa6892bc9709752` |
+| Stock vbmeta (`53145330044500520`) | 65,536 | `7abdb4dc6b79600f...` (flags 0, flashed with disable flags -> 3) |
+| Stock vbmeta_system (`53145330044500520`) | 65,536 | `da485dea6c851afb...` |
+| Stock vbmeta (`53145330037100520`) | 65,536 | `cf651c7f6efc155b...` |
+| Stock vbmeta_system (`53145330037100520`) | 65,536 | `8a421bc3ed130c9a...` |
+| Stock `/system` `53145330044500520` / final | 961,753,088 | `1bdda87cdb71922a...` / `49d497814adef5a7...` |
+| Stock `/system` `53145330037100520` / final | 961,753,088 | `f02efbd8ccd5ecbe...` / `32ce24bb519ab1be...` |
 
 Full hashes are in `src/assets/images/manifest.json` and `src/assets/syspatch.json`.
 

@@ -8,6 +8,7 @@ import sys
 import zlib
 
 import rop_unlock
+import unlock_core
 
 
 def _require(cond, msg):
@@ -48,14 +49,17 @@ def run_check(log=print):
     sp_path = os.path.join(res, 'assets', 'syspatch.json')
     with open(sp_path) as f:
         sp = json.load(f)
-    _require(sp['format'] == 'q3-syspatch-v1' and sp['block_size'] == 4096, 'bad syspatch format')
+    _require(sp['format'] == 'q3-syspatch-v2' and sp['block_size'] == 4096, 'bad syspatch format')
     _require(sp['image_size'] == 961753088, 'bad image size')
+    builds = unlock_core.ACCEPTED_BUILDS
+    _require(set(sp['builds']) == set(builds), 'syspatch builds mismatch ACCEPTED_BUILDS')
     seen_common = {}
-    for slot in ('a', 'b'):
-        s = sp['slots'][slot]
-        _require(len(s['blocks']) == 4, 'slot %s: expected 4 blocks' % slot)
-        _require(len(s['stock_sha256']) == 64 and len(s['final_sha256']) == 64, 'bad slot hashes')
-        _require(s['stock_sha256'] != s['final_sha256'], 'stock==final for slot ' + slot)
+    seen_prop_blocks = set()
+    for i, build in enumerate(builds):
+        s = sp['builds'][build]
+        _require(len(s['blocks']) == 4, 'build %s: expected 4 blocks' % build)
+        _require(len(s['stock_sha256']) == 64 and len(s['final_sha256']) == 64, 'bad build hashes')
+        _require(s['stock_sha256'] != s['final_sha256'], 'stock==final for build ' + build)
         for b in s['blocks']:
             before = base64.b64decode(b['before_b64'])
             after = base64.b64decode(b['after_b64'])
@@ -65,27 +69,31 @@ def run_check(log=print):
             _require(b['offset'] == b['block'] * 4096, 'offset mismatch')
             _require(before != after, 'no-op block %d' % b['block'])
             if b['block'] != 84951:
-                if slot == 'a':
+                if i == 0:
                     seen_common[b['block']] = (b['before_sha256'], b['after_sha256'])
                 else:
                     _require(seen_common.get(b['block']) == (b['before_sha256'], b['after_sha256']),
-                             'common block %d differs across slots' % b['block'])
+                             'common block %d differs across builds' % b['block'])
+            else:
+                seen_prop_blocks.add(b['before_sha256'])
     _require(sorted(seen_common) == [76600, 76741, 76923], 'unexpected common blocks')
+    _require(len(seen_prop_blocks) == len(builds), 'build.prop block 84951 not distinct across builds')
     ok += 1
-    log('[ok] syspatch.json: 4 blocks per slot, hashes/offsets consistent, common blocks identical')
+    log('[ok] syspatch.json: 4 blocks per build, hashes/offsets consistent, common blocks identical')
 
-    # 4. images manifest + vbmeta + boot zlib round-trip
     img_dir = os.path.join(res, 'assets', 'images')
     with open(os.path.join(img_dir, 'manifest.json')) as f:
         man = json.load(f)
-    for slot in ('a', 'b'):
+    _require(set(man['boot']) == set(builds) and set(man['vbmeta']) == set(builds),
+             'manifest builds mismatch ACCEPTED_BUILDS')
+    for build in builds:
         for key in ('vbmeta', 'vbmeta_system'):
-            ent = man['vbmeta'][slot][key]
+            ent = man['vbmeta'][build][key]
             data = open(os.path.join(img_dir, ent['file']), 'rb').read()
             _require(len(data) == 65536 and data[:4] == b'AVB0', 'bad vbmeta ' + ent['file'])
             _require(hashlib.sha256(data).hexdigest() == ent['sha256'], 'vbmeta hash mismatch')
             _require(int.from_bytes(data[120:124], 'big') == 0, 'stock vbmeta flags not 0')
-        be = man['boot'][slot]
+        be = man['boot'][build]
         _require(be['size'] == 100663296, 'bad boot size')
         h = hashlib.sha256()
         total = 0
@@ -101,7 +109,7 @@ def run_check(log=print):
             dec = d.flush()
             h.update(dec)
             total += len(dec)
-        _require(total == be['size'] and h.hexdigest() == be['sha256'], 'boot zlib integrity mismatch for slot ' + slot)
+        _require(total == be['size'] and h.hexdigest() == be['sha256'], 'boot zlib integrity mismatch for build ' + build)
     ok += 1
     log('[ok] vbmeta images (AVB0, stock flags 0) + boot zlib images (SHA-256 round-trip)')
 
