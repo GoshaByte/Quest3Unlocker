@@ -1,0 +1,28 @@
+# Build outputs
+/build/
+/dist/
+*.spec
+*.pkg
+*.toc
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local image dumps and archives
+/dumps/
+/*.zip
+/*.7z
+/Quest3Unlocker.exe
+
+# Logs
+*.log
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/

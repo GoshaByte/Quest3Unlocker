@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Quest3Unlocker - one-click bootloader unlock + Android boot fix for Meta Quest 3 (build 5314)."""
+import argparse
+import datetime
+import os
+import sys
+import traceback
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import rop_unlock
+import selftest
+import unlock_core
+from unlock_core import UnlockError, QuestDevice, app_data_dir
+
+BANNER = r"""
+  ___                  _   _____ _   _           _            _
+ / _ \ _   _  ___  ___| |_|___ /| | |_ __   __| | ___ _ __ | | _____ _ __
+| | | | | | |/ _ \/ __| __| |_ \| | | '_ \ / _` |/ _ \ '_ \| |/ / _ \ '__|
+| |_| | |_| |  __/\__ \ |_ ___) | |_| | | | (_| |  __/ | | |   <  __/ |
+ \__\_\\__,_|\___||___/\__|____/|_(_)_| |_|\__,_|\___|_| |_|_|\_\___|_|
+        Quest 3 bootloader unlock + Android boot fix (build 5314)
+"""
+
+
+class Logger:
+    def __init__(self):
+        log_dir = os.path.join(app_data_dir(), 'logs')
+        os.makedirs(log_dir, exist_ok=True)
+        self.path = os.path.join(log_dir, 'unlock-%s.log'
+                                 % datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
+        self._f = open(self.path, 'a', encoding='utf-8')
+
+    def __call__(self, msg=''):
+        line = str(msg)
+        print(line, flush=True)
+        try:
+            self._f.write(line + '\n')
+            self._f.flush()
+        except Exception:
+            pass
+
+    def close(self):
+        try:
+            self._f.close()
+        except Exception:
+            pass
+
+
+def pause_if_needed(args):
+    if args.no_pause:
+        return
+    try:
+        if sys.stdin and sys.stdin.isatty():
+            input('\nPress Enter to close...')
+    except Exception:
+        pass
+
+
+def confirm_or_exit(args, log):
+    if args.yes:
+        return True
+    if not sys.stdin or not sys.stdin.isatty():
+        return False
+    print()
+    print('This tool will:')
+    print('  1. deploy Tiramisu temporary root (kernel exploit) on the connected Quest 3')
+    print('  2. unlock the bootloader + critical unlock (RPMB OVR0 0x1c -> 0x1f via keymaster64 ROP)')
+    print('  3. patch 4 blocks of the active /system partition (root + FBE boot fix)')
+    print('  4. flash patched boot + vbmeta with verity/verification disabled for the active slot')
+    print('  5. reboot and verify the rooted, unlocked state')
+    print()
+    print('Only for Meta Quest 3 on build 53145330037100520 or 53145330044500520.')
+    print('Keep the headset connected over USB and do not unplug it until the tool finishes.')
+    print()
+    try:
+        ans = input('Type YES to continue: ').strip()
+    except (EOFError, KeyboardInterrupt):
+        return False
+    return ans.upper() == 'YES'
+
+
+def run_unlock(dev, log, args):
+    serial = dev.wait_for_device(timeout=args.wait)
+    log('[*] Using adb device: %s' % serial)
+    model = dev.getprop('ro.product.model')
+    codename = dev.getprop('ro.product.device')
+    build = dev.getprop('ro.build.version.incremental')
+    display = dev.getprop('ro.build.display.id')
+    slot_suffix = dev.getprop('ro.boot.slot_suffix')
+    locked = dev.getprop('ro.boot.flash.locked')
+    vb_state = dev.getprop('ro.boot.vbmeta.device_state')
+    vb_color = dev.getprop('ro.boot.verifiedbootstate')
+    booted = dev.getprop('sys.boot_completed')
+    log('    model=%r device=%r build=%r display=%r' % (model, codename, build, display))
+    log('    slot=%r boot_completed=%r flash.locked=%r vbmeta.state=%r verifiedbootstate=%r'
+        % (slot_suffix, booted, locked, vb_state, vb_color))
+    if model != 'Quest 3':
+        raise UnlockError('Unsupported device: expected "Quest 3", detected model %r. Nothing was changed.' % model)
+    if build not in unlock_core.ACCEPTED_BUILDS:
+        raise UnlockError('Unsupported build %r. This tool only supports Quest 3 builds: %s. Nothing was changed.'
+                          % (build, ', '.join(unlock_core.ACCEPTED_BUILDS)))
+    if slot_suffix not in ('_a', '_b'):
+        raise UnlockError('Could not determine active slot (ro.boot.slot_suffix=%r). Nothing was changed.' % slot_suffix)
+    if booted != '1':
+        raise UnlockError('The headset is not fully booted into Android yet (sys.boot_completed=%r). '
+                          'Unlock it, wait for the home screen, then re-run.' % booted)
+    slot = slot_suffix[1:]
+    log('[*] Target: Quest 3 slot %s, build %s' % (slot, build))
+
+    # --- Step 1: root (persistent if already rooted, otherwise Tiramisu temp root) ---
+    dev.ensure_root()
+
+    # --- Step 2: read RPMB OVR0 unlock flags, run keymaster64 ROP if needed ---
+    log('')
+    log('[*] Reading RPMB OVR0 unlock flags via EL1 helper...')
+    rpmb_pre = dev.el1_rpmb_dump()
+    flags = dev.parse_ovr0(rpmb_pre)
+    log('    RPMB OVR0 flags = %#x' % flags)
+    if flags not in (0x1c, 0x1d, 0x1f):
+        raise UnlockError('Unexpected RPMB OVR0 flags %#x - refusing to modify this headset.' % flags)
+    if flags == 0x1f:
+        log('[=] Bootloader + critical unlock already set in RPMB (flags=0x1f) - skipping keymaster exploit.')
+    else:
+        rop_unlock.init_tw(os.path.join(dev.res, 'tw'))
+        tcp = dev.start_cc_passthrough(unlock_core.PORT)
+        try:
+            hit = rop_unlock.do_stage0(tcp, log)
+            if flags == 0x1c:
+                rop_unlock.perform_ovr_write(tcp, hit, 'normal', dev.el1_rpmb_dump, log)
+            rop_unlock.perform_ovr_write(tcp, hit, 'critical', dev.el1_rpmb_dump, log)
+        finally:
+            try:
+                tcp.close()
+            except Exception:
+                pass
+            dev.stop_cc_passthrough()
+        rpmb_post = dev.el1_rpmb_dump()
+        flags_post = dev.parse_ovr0(rpmb_post)
+        log('    RPMB OVR0 flags after exploit = %#x' % flags_post)
+        if flags_post != 0x1f:
+            raise UnlockError('RPMB OVR0 flags are %#x after ROP writes (expected 0x1f). '
+                              'Stopping before flashing.' % flags_post)
+        log('[+] Bootloader unlock + critical unlock written and verified (0x1f).')
+
+    # --- Step 3: patch the live /system partition (4 blocks) ---
+    log('')
+    log('[*] Applying /system boot fix (4-block patch)...')
+    syspatch_status = dev.apply_syspatch(slot)
+    misc_zero = dev.misc_is_zero()
+    log('    misc BCB zero: %s' % misc_zero)
+
+    # --- Step 4: flash boot/vbmeta unless the headset is already in final state ---
+    log('')
+    if dev.boot_fix_already_applied(slot, syspatch_status):
+        log('[=] Headset is already running the fully patched state '
+            '(unlock flags, /system patch, boot image and vbmeta flags all verified).')
+        log('[*] Verifying final state on the current boot...')
+        ok, _ = dev.verify_final_state(slot)
+        if not ok:
+            raise UnlockError('Headset looks patched but final state verification failed; see log above.')
+        dev.cleanup()
+        return slot
+
+    dev.reboot_to_bootloader()
+    dev.flash_boot_fix(slot, misc_zero)
+    log('[*] Waiting for Android to boot (first boot can take 1-3 minutes)...')
+    dev.wait_for_android_boot(timeout=300)
+    log('[*] Verifying final state...')
+    ok, _ = dev.verify_final_state(slot)
+    if not ok:
+        raise UnlockError('Headset booted but final state verification failed; see [!!] lines above.')
+    dev.root_mode = None
+    dev.detect_root()
+    dev.cleanup()
+    return slot
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog='Quest3Unlocker',
+        description='Unlock Meta Quest 3 (build 5314) bootloader and apply the Android boot fix.')
+    ap.add_argument('--check', action='store_true', help='run offline self-test (no headset needed)')
+    ap.add_argument('--yes', action='store_true', help='skip the confirmation prompt')
+    ap.add_argument('--no-pause', action='store_true', help='do not wait for Enter before exiting')
+    ap.add_argument('--wait', type=int, default=90,
+                    help='seconds to wait for an authorized adb device (default 90)')
+    args = ap.parse_args(argv)
+
+    if args.check:
+        print(BANNER)
+        try:
+            selftest.run_check(print)
+            print('\nSELF-TEST PASSED')
+            rc = 0
+        except Exception as e:
+            traceback.print_exc()
+            print('\nSELF-TEST FAILED: %s' % e)
+            rc = 1
+        pause_if_needed(args)
+        return rc
+
+    log = Logger()
+    print(BANNER)
+    log('Log file: %s' % log.path)
+    log('')
+    rc = 0
+    try:
+        if not confirm_or_exit(args, log):
+            log('[*] Cancelled (nothing was changed).')
+            return 1
+        log('')
+        dev = QuestDevice(log)
+        slot = run_unlock(dev, log, args)
+        log('')
+        log('=' * 72)
+        log('  SUCCESS: Quest 3 unlocked + rooted + boot fix verified (slot %s).' % slot)
+        log('=' * 72)
+        log('  Bootloader unlocked, critical unlocked, SELinux permissive, /system patched,')
+        log('  patched boot + vbmeta (verity/verification disabled) present and verified.')
+        log('  Full log: %s' % log.path)
+        rc = 0
+    except UnlockError as e:
+        log('')
+        log('[!] ERROR: %s' % e)
+        log('    Nothing further was attempted. Full log: %s' % log.path)
+        rc = 2
+    except KeyboardInterrupt:
+        log('')
+        log('[!] Interrupted by user. Full log: %s' % log.path)
+        rc = 130
+    except Exception as e:
+        log('')
+        log('[!] UNEXPECTED ERROR: %s' % e)
+        log(traceback.format_exc())
+        log('    Full log: %s' % log.path)
+        rc = 3
+    finally:
+        log.close()
+    pause_if_needed(args)
+    return rc
+
+
+if __name__ == '__main__':
+    sys.exit(main())
