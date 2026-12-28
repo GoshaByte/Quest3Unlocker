@@ -1,39 +1,39 @@
 {
  "boot": {
-  "a": {
-   "zlib": "boot_a_p2.img.zlib",
+  "53145330044500520": {
+   "zlib": "boot_53145330044500520_p2.img.zlib",
    "size": 100663296,
    "sha256": "c4ce9aa9b09aa08ac671c66f91f002321a3ecf0cd1c3d3f6300477c32c21036f",
    "zlib_size": 35171622
   },
-  "b": {
-   "zlib": "boot_b_p2.img.zlib",
+  "53145330037100520": {
+   "zlib": "boot_53145330037100520_p2.img.zlib",
    "size": 100663296,
    "sha256": "a245450f12e5df4df88c89371bfd9f969e7d30a89c54a5917aa6892bc9709752",
    "zlib_size": 35174458
   }
  },
  "vbmeta": {
-  "a": {
+  "53145330044500520": {
    "vbmeta": {
-    "file": "vbmeta_a_stock.img",
+    "file": "vbmeta_53145330044500520_stock.img",
     "sha256": "7abdb4dc6b79600f6a7153ea81c606e364dff0c343c26d19a23509084b7ccdfa",
     "flags": 0
    },
    "vbmeta_system": {
-    "file": "vbmeta_system_a_stock.img",
+    "file": "vbmeta_system_53145330044500520_stock.img",
     "sha256": "da485dea6c851afb750fdd9c9199f7747a391bbd6f3d831cdd5607998d59b165",
     "flags": 0
    }
   },
-  "b": {
+  "53145330037100520": {
    "vbmeta": {
-    "file": "vbmeta_b_stock.img",
+    "file": "vbmeta_53145330037100520_stock.img",
     "sha256": "cf651c7f6efc155ba0e02a7095e43c502fd72231d16c1351686e4add4d7adb71",
     "flags": 0
    },
    "vbmeta_system": {
-    "file": "vbmeta_system_b_stock.img",
+    "file": "vbmeta_system_53145330037100520_stock.img",
     "sha256": "8a421bc3ed130c9a508cb39ae643b977a419468f23ec748dd5509cc10bf68ffa",
     "flags": 0
    }

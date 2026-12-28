@@ -1,9 +1,9 @@
 {
- "format": "q3-syspatch-v1",
+ "format": "q3-syspatch-v2",
  "block_size": 4096,
  "image_size": 961753088,
- "slots": {
-  "a": {
+ "builds": {
+  "53145330044500520": {
    "stock_sha256": "1bdda87cdb71922a2e4abd0991c4d209612c3030c6c6fa5986d3c6604af605df",
    "final_sha256": "49d497814adef5a78b9d62a5e8c434783eaab17309318dc716d23f30dfb4c16f",
    "blocks": [
@@ -41,7 +41,7 @@
     }
    ]
   },
-  "b": {
+  "53145330037100520": {
    "stock_sha256": "f02efbd8ccd5ecbe28d7ee513e140f0d2c69b0d8c07f59af3cac3483076893d7",
    "final_sha256": "32ce24bb519ab1be5f5a037228b9079fc8768ce2988b5b2eec6ee04ace645d61",
    "blocks": [

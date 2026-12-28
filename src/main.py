@@ -148,13 +148,13 @@ def run_unlock(dev, log, args):
     # --- Step 3: patch the live /system partition (4 blocks) ---
     log('')
     log('[*] Applying /system boot fix (4-block patch)...')
-    syspatch_status = dev.apply_syspatch(slot)
+    syspatch_status = dev.apply_syspatch(slot, build)
     misc_zero = dev.misc_is_zero()
     log('    misc BCB zero: %s' % misc_zero)
 
     # --- Step 4: flash boot/vbmeta unless the headset is already in final state ---
     log('')
-    if dev.boot_fix_already_applied(slot, syspatch_status):
+    if dev.boot_fix_already_applied(slot, build, syspatch_status):
         log('[=] Headset is already running the fully patched state '
             '(unlock flags, /system patch, boot image and vbmeta flags all verified).')
         log('[*] Verifying final state on the current boot...')
@@ -165,7 +165,7 @@ def run_unlock(dev, log, args):
         return slot
 
     dev.reboot_to_bootloader()
-    dev.flash_boot_fix(slot, misc_zero)
+    dev.flash_boot_fix(slot, build, misc_zero)
     log('[*] Waiting for Android to boot (first boot can take 1-3 minutes)...')
     dev.wait_for_android_boot(timeout=300)
     log('[*] Verifying final state...')

@@ -454,16 +454,18 @@ class QuestDevice:
                               % (slot, pick, info['size'], image_size))
         return '/dev/block/' + pick
 
-    def apply_syspatch(self, slot):
+    def apply_syspatch(self, slot, build):
         """Apply the 4-block /system patch directly to the live dm device."""
         with open(os.path.join(self.res, 'assets', 'syspatch.json')) as f:
             data = json.load(f)
-        sp = data['slots'][slot]
+        if build not in data['builds']:
+            raise UnlockError('no syspatch data bundled for build %r' % build)
+        sp = data['builds'][build]
         bs = data['block_size']
         image_size = data['image_size']
         blocks = sp['blocks']
         dev = self.find_system_device(slot, image_size)
-        self.log('[*] System device for slot %s: %s' % (slot, dev))
+        self.log('[*] System device for slot %s (build %s): %s' % (slot, build, dev))
 
         def read_block_hashes():
             res = []
@@ -556,18 +558,20 @@ class QuestDevice:
         m = re.search(r'\b([0-9a-f]{64})\b', out.lower())
         return bool(m) and m.group(1) == hashlib.sha256(b'\x00' * 1024).hexdigest()
 
-    def prepare_boot_image(self, slot):
+    def prepare_boot_image(self, build):
         with open(os.path.join(self.res, 'assets', 'images', 'manifest.json')) as f:
             man = json.load(f)
-        ent = man['boot'][slot]
+        if build not in man['boot']:
+            raise UnlockError('no bundled boot image for build %r' % build)
+        ent = man['boot'][build]
         src = os.path.join(self.res, 'assets', 'images', ent['zlib'])
         out_dir = os.path.join(self.work_dir, 'images')
         os.makedirs(out_dir, exist_ok=True)
-        out = os.path.join(out_dir, 'boot_%s_p2.img' % slot)
+        out = os.path.join(out_dir, 'boot_%s_p2.img' % build)
         if os.path.exists(out) and os.path.getsize(out) == ent['size'] and file_sha256(out) == ent['sha256']:
-            self.log('[=] Using cached patched boot image for slot %s.' % slot)
+            self.log('[=] Using cached patched boot image for build %s.' % build)
             return out
-        self.log('[*] Extracting patched boot image for slot %s (35 MB -> 96 MB)...' % slot)
+        self.log('[*] Extracting patched boot image for build %s (35 MB -> 96 MB)...' % build)
         h = hashlib.sha256()
         total = 0
         d = zlib.decompressobj()
@@ -592,7 +596,7 @@ class QuestDevice:
                 os.remove(part)
             except OSError:
                 pass
-            raise UnlockError('bundled boot image for slot %s failed its integrity check' % slot)
+            raise UnlockError('bundled boot image for build %s failed its integrity check' % build)
         os.replace(part, out)
         return out
 
@@ -613,7 +617,7 @@ class QuestDevice:
             raise UnlockError('fastboot %s failed (rc=%s): %s' % (label, rc, txt[-500:]))
         return txt
 
-    def flash_boot_fix(self, slot, misc_zero):
+    def flash_boot_fix(self, slot, build, misc_zero):
         rc, out, err = self.fb(['getvar', 'unlocked'], timeout=20)
         txt = out + err
         if 'unlocked: yes' not in txt:
@@ -634,8 +638,10 @@ class QuestDevice:
         images_dir = os.path.join(self.res, 'assets', 'images')
         with open(os.path.join(images_dir, 'manifest.json')) as f:
             man = json.load(f)
-        vb = man['vbmeta'][slot]
-        boot_img = self.prepare_boot_image(slot)
+        if build not in man['vbmeta']:
+            raise UnlockError('no bundled vbmeta images for build %r' % build)
+        vb = man['vbmeta'][build]
+        boot_img = self.prepare_boot_image(build)
         self._fb_checked(self.fb(['--disable-verity', '--disable-verification',
                                   'flash', 'vbmeta_%s' % slot,
                                   os.path.join(images_dir, vb['vbmeta']['file'])], timeout=60),
@@ -653,7 +659,7 @@ class QuestDevice:
             pass
 
     # ------------------------------------------------------------- checks
-    def boot_fix_already_applied(self, slot, syspatch_status):
+    def boot_fix_already_applied(self, slot, build, syspatch_status):
         """True when the headset already runs the fully patched state (re-run)."""
         if syspatch_status != 'already':
             self.log('    [check] system patch not yet in final state -> boot/vbmeta flash needed')
@@ -667,7 +673,9 @@ class QuestDevice:
             return False
         with open(os.path.join(self.res, 'assets', 'images', 'manifest.json')) as f:
             man = json.load(f)
-        want_boot = man['boot'][slot]['sha256']
+        if build not in man['boot']:
+            raise UnlockError('no bundled boot image for build %r' % build)
+        want_boot = man['boot'][build]['sha256']
         code, out = self.root_capture('sha256sum /dev/block/by-name/boot_%s' % slot, timeout=120)
         m = re.search(r'\b([0-9a-f]{64})\b', out.lower())
         if code != 0 or not m or m.group(1) != want_boot:
