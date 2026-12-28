@@ -16,7 +16,7 @@ Offline self-test (`Quest3Unlocker.exe --check`, no headset required):
 
 ## Download
 
-Everything is on the [**v1.0.0 release page**](https://github.com/GoshaByte/Quest3Unlocker/releases/tag/v1.0.0):
+Everything is on the [**v1.0.1 release page**](https://github.com/GoshaByte/Quest3Unlocker/releases/tag/v1.0.1):
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
