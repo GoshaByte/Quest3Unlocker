@@ -20,8 +20,8 @@ Everything is on the [**v1.0.1 release page**](https://github.com/GoshaByte/Ques
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| [`Quest3Unlocker.exe`](https://github.com/GoshaByte/Quest3Unlocker/releases/download/v1.0.0/Quest3Unlocker.exe) — ready-to-run Windows executable | 128,996,081 bytes (~123 MB) | `4684805574cfaf342660cef89f837d27f28eca9bf76a23abfef2ebe5e1894532` |
-| [`Quest3Unlocker-source.zip`](https://github.com/GoshaByte/Quest3Unlocker/releases/download/v1.0.0/Quest3Unlocker-source.zip) — full source tree + bundled assets | ~96 MB | see [`SHA256SUMS.txt`](https://github.com/GoshaByte/Quest3Unlocker/releases/download/v1.0.0/SHA256SUMS.txt) |
+| [`Quest3Unlocker.exe`](https://github.com/GoshaByte/Quest3Unlocker/releases/download/v1.0.1/Quest3Unlocker.exe) — ready-to-run Windows executable | 128,996,081 bytes (~123 MB) | `4684805574cfaf342660cef89f837d27f28eca9bf76a23abfef2ebe5e1894532` |
+| [`Quest3Unlocker-source.zip`](https://github.com/GoshaByte/Quest3Unlocker/releases/download/v1.0.1/Quest3Unlocker-source.zip) — full source tree + bundled assets | ~96 MB | see [`SHA256SUMS.txt`](https://github.com/GoshaByte/Quest3Unlocker/releases/download/v1.0.0/SHA256SUMS.txt) |
 
 The executable is a self-contained PyInstaller one-file build — **no Python, ADB or other install is needed on the Windows PC**. It is attached to the release rather than committed to git because it is larger than GitHub's 100 MB regular-file limit.
 
@@ -72,7 +72,7 @@ The tool refuses any other model or build **before changing anything**. Do not t
 
 ## Usage
 
-1. Download `Quest3Unlocker.exe` from the [release page](https://github.com/GoshaByte/Quest3Unlocker/releases/tag/v1.0.0) and verify its SHA-256.
+1. Download `Quest3Unlocker.exe` from the [release page](https://github.com/GoshaByte/Quest3Unlocker/releases/tag/v1.0.1) and verify its SHA-256.
 2. Double-click `Quest3Unlocker.exe` (or run it from a terminal).
 3. Read the summary and type `YES` to continue.
 4. Wait. The whole process usually takes 5-10 minutes (first Android boot after flashing can take 1-3 minutes).
