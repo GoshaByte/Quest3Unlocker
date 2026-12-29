@@ -39,7 +39,7 @@ Any other model, codename, display ID, or build is rejected **before anything is
 ## Warnings
 
 > [!CAUTION]
-> - This exploit works on ONLY **Quest 3** using the eureka code name. no other Quests: Quest 2, Quest 3 and Quest Pro ARE **UNSUPPORTED**
+> - This exploit works on ONLY **Quest 3** using the eureka code name. All other Quests: Quest 2, Quest 3 and Quest Pro ARE **UNSUPPORTED**
 > - **First-time unlocking erases all user data and apps.** Stock signed `keymaster` binds hardware encryption keys to the bootloader lock state, so transitioning from locked (`green`) to unlocked (`orange`) invalidates existing `/data` and `/vision` keys. On a first-time unlock, the tool erases `metadata`, `userdata`, and `vision` in fastboot (already-unlocked headsets are not wiped). **Back up everything important first.**
 > - **Do not unplug USB** while the tool is running, especially during fastboot flashing.
 > - **Never relock the bootloader** after running this tool.
