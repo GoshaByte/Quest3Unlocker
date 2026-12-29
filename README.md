@@ -54,7 +54,7 @@ adb shell getprop ro.build.display.id
 The tool refuses any other model or build **before changing anything**. Do not try to force it on a different firmware version.
 
 ## Important warnings
-
+- **First-time unlocking erases all user data and apps. Stock signed keymaster binds hardware encryption keys to the bootloader lock state, so transitioning from locked (green) to unlocked (orange) invalidates existing /data and /vision keys. On a first-time unlock, the tool erases metadata, userdata, and vision in fastboot (already-unlocked headsets are not wiped). Back up everything important first.**
 - **Back up anything you care about first.** Unlocking and patching the boot chain carries a real risk of data loss or an unbootable headset. This is a bootloader-unlock exploit, not an official Meta tool.
 - **Do not unplug the USB cable** while the tool is running, especially during the fastboot flash steps.
 - **Never relock the bootloader** after running this tool.
