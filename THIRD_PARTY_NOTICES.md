@@ -1,7 +1,8 @@
 # Third-party components
 
-Quest3Unlocker is originally by **GoshaByte** (https://github.com/GoshaByte/Quest3Unlocker).
-This fork (https://github.com/meewene/Quest3Unlocker) preserves all upstream attribution and notices.
+Quest3Unlocker is by **GoshaByte** (https://github.com/GoshaByte/Quest3Unlocker).
+The 1.0.2 release source was built from the hardened fork https://github.com/meewene/Quest3Unlocker;
+all upstream attribution and notices are preserved.
 
 Quest3Unlocker bundles unmodified third-party binaries and uses third-party libraries. They remain
 under their own upstream licenses and are not covered by any license that may be applied to the

@@ -5,9 +5,9 @@
 
 Cross-platform (**Linux & Windows**) bootloader unlock and Android boot/root fix for **Meta Quest 3** on Horizon OS builds **`53145330037100520`** and **`53145330044500520`** (`UP1A.231005.007.A1`).
 
-**Credits & Fork Notice:** This repository ([meewene/Quest3Unlocker](https://github.com/meewene/Quest3Unlocker)) is a hardened, bug-fixed fork of [**GoshaByte/Quest3Unlocker**](https://github.com/GoshaByte/Quest3Unlocker) by **GoshaByte**. All original exploit integration, keymaster ROP chains, system/boot patches, and Windows tooling credit belongs strictly to **GoshaByte** and the upstream third-party projects listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+**Credits & Fork Notice:** This repository ([**GoshaByte/Quest3Unlocker**](https://github.com/GoshaByte/Quest3Unlocker)) is the original Quest3Unlocker project by **GoshaByte**. The 1.0.2 release source was built from [**meewene/Quest3Unlocker**](https://github.com/meewene/Quest3Unlocker), a hardened, bug-fixed fork by **meewene** - credit for the fixes and cross-platform additions in this update goes to that fork. All original exploit integration, keymaster ROP chains, system/boot patches, and Windows tooling credit belongs strictly to **GoshaByte** and the upstream third-party projects listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Key improvements over upstream
+## Key improvements in 1.0.2
 
 - **Clean first-time unlock boot**: Detects locked -> unlocked transitions and erases `metadata`, `userdata`, and `vision` in fastboot so Horizon OS boots cleanly with fresh unlocked KeyMint keys instead of looping into recovery.
 - **Working recovery `adbd`**: Both bundled patched boot images patch recovery ramdisk `init` to remain SELinux Permissive so `adb shell` and `adb reboot` work in recovery.
@@ -67,7 +67,7 @@ Host preflight checks Python stdlib, `unicorn`, `lief`, `adb`, `fastboot` (`--di
 
 ### Windows
 
-Download a prebuilt `Quest3Unlocker.exe` from [Releases](https://github.com/meewene/Quest3Unlocker/releases) when available (verify its SHA-256 against `SHA256SUMS.txt`), or run directly from source with Python 3.9+ x64 (tested on Python 3.14 x64; `adb.exe`/`fastboot.exe` are bundled):
+Download a prebuilt `Quest3Unlocker.exe` from [Releases](https://github.com/GoshaByte/Quest3Unlocker/releases) when available (verify its SHA-256 against `SHA256SUMS.txt`), or run directly from source with Python 3.9+ x64 (tested on Python 3.14 x64; `adb.exe`/`fastboot.exe` are bundled):
 
 ```powershell
 python -m pip install -r requirements-build.txt
@@ -178,4 +178,5 @@ Full hashes live in [`src/assets/images/manifest.json`](src/assets/images/manife
 ## Credits & license
 
 - **Original project**: [**GoshaByte/Quest3Unlocker**](https://github.com/GoshaByte/Quest3Unlocker) — original code and assets are (c) **GoshaByte** (no separate license file is included upstream).
+- **1.0.2 hardening & Linux support**: [**meewene/Quest3Unlocker**](https://github.com/meewene/Quest3Unlocker) - the 1.0.2 release source was built from this hardened fork by **meewene**.
 - **Third-party components**: Unmodified third-party binaries, runtime libraries, and optional Linux setup downloads remain under their own upstream licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

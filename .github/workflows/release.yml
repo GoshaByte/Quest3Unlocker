@@ -103,7 +103,7 @@ jobs:
               '\n'
               'Cross-platform (**Linux & Windows**) bootloader unlock and Android boot/root fix for **Meta Quest 3** on Horizon OS builds `53145330037100520` and `53145330044500520` (`UP1A.231005.007.A1`).\n'
               '\n'
-              f'**Fork & original credits:** Built from the hardened [{repo}](https://github.com/{repo}) fork of [**GoshaByte/Quest3Unlocker**](https://github.com/GoshaByte/Quest3Unlocker) by **GoshaByte**. All original exploit integration, keymaster ROP chains, system/boot patches, and Windows tooling credit belongs strictly to **GoshaByte** and the third-party projects in [THIRD_PARTY_NOTICES.md](https://github.com/{repo}/blob/main/THIRD_PARTY_NOTICES.md).\n'
+              f'**Credits:** The 1.0.2 release source was built from the hardened [meewene/Quest3Unlocker](https://github.com/meewene/Quest3Unlocker) fork of this project. All original exploit integration, keymaster ROP chains, system/boot patches, and Windows tooling credit belongs strictly to **GoshaByte** and the third-party projects in [THIRD_PARTY_NOTICES.md](https://github.com/{repo}/blob/main/THIRD_PARTY_NOTICES.md).\n'
               '\n'
               '### Highlights\n'
               '\n'
