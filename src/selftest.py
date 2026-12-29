@@ -7,6 +7,7 @@ import struct
 import sys
 import zlib
 
+import linux_env
 import rop_unlock
 import unlock_core
 
@@ -17,15 +18,35 @@ def _require(cond, msg):
 
 
 def run_check(log=print):
-    res = os.path.dirname(os.path.abspath(__file__))
+    res = unlock_core.resource_root()
     ok = 0
 
-    # 1. binaries / helper assets
-    for name in ('adb.exe', 'fastboot.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'libwinpthread-1.dll'):
-        p = os.path.join(res, 'assets', 'bin', name)
-        _require(os.path.exists(p) and os.path.getsize(p) > 0, 'missing bin asset ' + name)
-    ok += 1
-    log('[ok] adb/fastboot binaries present')
+    if linux_env.is_windows():
+        for name in ('adb.exe', 'fastboot.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'libwinpthread-1.dll'):
+            p = os.path.join(res, 'assets', 'bin', name)
+            _require(os.path.exists(p) and os.path.getsize(p) > 0, 'missing bin asset ' + name)
+        ok += 1
+        log('[ok] adb/fastboot binaries present')
+    else:
+        data_dir = unlock_core.app_data_dir(create=False)
+        adb_p = linux_env.resolve_host_tool('adb', res_root=res, data_dir=data_dir)
+        fb_p = linux_env.resolve_host_tool('fastboot', res_root=res, data_dir=data_dir)
+        adb_ok, adb_msg = linux_env.check_adb_binary(adb_p)
+        _require(adb_ok, 'Linux adb check failed: %s (run --setup)' % adb_msg)
+        fb_ok, fb_msg, _ = linux_env.check_fastboot_binary(fb_p)
+        _require(fb_ok, 'Linux fastboot check failed: %s (run --setup)' % fb_msg)
+        ok += 1
+        log('[ok] adb/fastboot binaries verified (%s, %s)' % (adb_p, fb_p))
+        if linux_env.is_linux():
+            report = linux_env.audit_environment(res, data_dir=data_dir, check_usb=False)
+            env = report['env']
+            pm_name = env['pm']['name'] if env['pm'] else 'none (source mode)'
+            esc_name = env['escalator']['name'] or 'none'
+            log('[--] Linux host: arch=%s libc=%s distro=%s pm=%s priv=%s devmgr=%s'
+                % (env['arch'], env['libc'], env['distro'], pm_name, esc_name, env['dev_mgr']))
+            for item in report['items']:
+                if item['severity'] == 'warn':
+                    log('[--] %s: %s (run --setup before unlocking)' % (item['id'], item['message']))
 
     for name in ('libtiramisu.so', 'tiramisu-root', 'ksud', 'kernelsu-quest.ko', 'SukiSU_Nova.apk'):
         p = os.path.join(res, 'assets', 'tiramisu', name)
@@ -115,14 +136,19 @@ def run_check(log=print):
 
     # 5. keymaster ROP builders offline (using bundled template keyblob)
     rop_unlock.init_tw(tw)
-    import km_uc          # noqa: F401
-    import libqsee_rt     # noqa: F401
-    import rop_compose    # noqa: F401
-    import lq_rop_engine  # noqa: F401
-    import lq_stage0_chain  # noqa: F401
-    import ovr_rop_chains   # noqa: F401
+    import km_uc
+    import libqsee_rt
+    import rop_compose
+    import lq_rop_engine
+    import lq_stage0_chain
+    import ovr_rop_chains
+    import bb_exploit
+    import cross_chain
+    import leak_lib
     from km_exp import cbor_uint, cbor_map, cbor_bstr, make_int_arr_cbor
     from cborraw import arr_items_raw, map_pairs_raw, bstr_payload, cbor_arr_raw, cbor_map_raw
+    _require(bool(bb_exploit.GCM_PARAMS) and callable(cross_chain.burst_chars_single) and callable(leak_lib.full_body),
+             'tw helper module check failed')
     km_uc_bytes = rop_unlock.km_file_va(0x1acbc, 16)
     _require(len(km_uc_bytes) == 16 and km_uc_bytes != b'\x00' * 16, 'km_file_va failed')
 
