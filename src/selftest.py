@@ -49,7 +49,11 @@ def run_check(res, log=print):
     _require(common.classify_props({"ro.product.device": "hollywood",
                                     "cmdline": "androidboot.hardware=hollywood"}) == "quest2",
              "classify_props cmdline hardware fallback failed (Q2)")
-    log("[ok] auto-detection: Quest 2 (hollywood) / Quest 3 (eureka) accepted; unknown + Quest Pro refused")
+    parsed = common.parse_prop_lines("ro.product.model=Quest 2\ntainted=\nwifi_on=1\ncmdline=androidboot.hardware=hollywood\n")
+    _require(parsed.get("tainted") == "" and parsed.get("wifi_on") == "1"
+             and common.classify_props(parsed) == "quest2",
+             "probe parser merged labels across empty lines: %r" % parsed)
+    log("[ok] auto-detection: Quest 2 (hollywood) / Quest 3 (eureka) accepted; unknown + Quest Pro refused; probe parsing safe on empty lines")
 
     # Bundled adb/fastboot presence & smoke test
     adb_exe = common.find_tool(res, "adb")

@@ -2,7 +2,7 @@
 
 [![Repository](https://img.shields.io/badge/GitHub-GoshaByte%2FQuest3Unlocker-blue)](https://github.com/GoshaByte/Quest3Unlocker)
 
-This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.0.0** - one Windows executable that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
+This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.0.1** - one Windows executable that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
 
 | Headset | Codename | Supported firmware | Engine | What it does |
 | --- | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ QuestUnlocker.exe --check              # offline self-test of both engines (no h
 
 `QuestUnlocker` queries the connected device over adb and classifies it from Android properties (`ro.product.model`, `ro.product.device`, `ro.boot.hardware`, cmdline `androidboot.hardware`, build):
 
-- `hollywood` / Quest 2 -> **Quest 2 engine** (which then applies its full gate: exact build `52371960023100150`, display `UP1A.231005.007.A1`, kernel `4.19.325-cip132-st16-g78e749c3966f`, SELinux Enforcing, `tainted_mask=0`, decrypted storage, battery >= 15%, consistent lock state).
+- `hollywood` / Quest 2 -> **Quest 2 engine** (which then applies its full gate: exact build `52371960023100150`, display `UP1A.231005.007.A1`, kernel `4.19.325-cip132-st16-g78e749c3966f`, SELinux Enforcing, decrypted storage, battery >= 15%, consistent lock state; `tainted_mask` is informational only).
 - `eureka` / Quest 3 -> **Quest 3 engine** (which then applies its own preflight: model, codename, display, accepted build, slot, OTA/snapshot/GPT checks, `/system` SHA-256, boot/vbmeta integrity).
 - Anything else -> error listing detected values, exit code 2, nothing changed.
 
@@ -82,7 +82,7 @@ If no adb device is present, the tool checks fastboot devices: `--status` prints
 2. **Temporary root + stock partition check + stealth LKM**: stages `k3_root_success` (uinput race -> root daemon TCP 4455, up to 6 attempts); through the root daemon hashes active-slot `boot` (83,886,080 B), `vbmeta`, `vbmeta_system`, `vbmeta_vendor` (4,096 B each) and requires each to match the pinned SHA-256 from the build `52371960023100150` OTA payload (every OTA op hash verified; bundled `keymaster.img` is byte-identical to the OTA's `keymaster` partition). Any mismatch aborts before any RPMB write. Then loads the hidden `k3rw.ko` `op=100` LKM for the exact kernel, restores SELinux `Enforcing`, disarms the 21 s guard, verifies `tainted_mask=0`.
 3. **Phase 1 (read-only baseline)**: mode=1 `QSEECom_send_cmd` only; `0x10B` importKey DER corruption -> TA R/W; temporarily patches 5 GOT qwords in TA RAM (`qsee_is_sw_fuse_blown` PLT + 4 shared-buffer stubs -> `mov w0, wzr; ret`) to bypass the per-boot SW-fuse-1 gate so native `0x202`/`0x203` work after normal Android boot; `0x202` reads `OVR0`, cross-checked byte-exact against independent UFS `SG_IO`; saves 3 byte-identical backups + manifest of **your own** baseline (no reference baseline bundled).
 4. **Phase 2A (single write)**: checks preconditions/GOT patch; derives `byte8 | 1` (`0x1C -> 0x1D`), stages exact 4096 bytes at handle ION `hbase+0x7000` with HLOS readback, issues **exactly one** authenticated `0x203` write inside `armed_write_window`; verifies 5x `0x202` + `SG_IO` + write counter `+1`; restores all 5 GOT slots in `finally`. No retry of a failed write.
-5. **Verify**: `adb reboot bootloader` -> `unlocked: yes`, `Device unlocked: true`, `Device critical unlocked: false` (and `Secure boot: true`, `Retail device: true` unchanged) -> `fastboot continue` (boots stock active-slot boot, no `misc` writes) -> Android boots -> checks `flash.locked=0`, `verifiedbootstate=orange`, `vbmeta.device_state` unlocked, Enforcing, `ce_available=true`, tainted=0, package list identical -> removes `/data/local/tmp` helpers.
+5. **Verify**: `adb reboot bootloader` -> `unlocked: yes`, `Device unlocked: true`, `Device critical unlocked: false` (and `Secure boot: true`, `Retail device: true` unchanged) -> `fastboot continue` (boots stock active-slot boot, no `misc` writes) -> Android boots -> checks `flash.locked=0`, `verifiedbootstate=orange`, `vbmeta.device_state` unlocked, Enforcing, `ce_available=true`, package list identical -> removes `/data/local/tmp` helpers.
 
 **Restore (`--restore MANIFEST`)**: validates manifest hashes and that `OVR0` serial `0x990` matches the connected headset; acquires temp root; re-hashes `boot`/`vbmeta*` and refuses unless they match the stock OTA hashes (a locked `0x1C` boot with vbmeta `flags=3` or custom boot would fail verified boot and mark the slot unbootable - nothing is written in that case); writes `0x1D -> 0x1C` with one `0x203`; reboots bootloader; checks `Device unlocked: false`/`Device critical unlocked: false`; `fastboot continue`; verifies `flash.locked=1`, `verifiedbootstate=green`, `vbmeta.device_state=locked`, Enforcing, decrypted storage, unchanged package list.
 

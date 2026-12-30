@@ -6,7 +6,7 @@ on:
       tag:
         description: Release tag (e.g. v2.0.0)
         required: true
-        default: v2.0.0
+        default: v2.0.1
         type: string
   push:
     tags:
@@ -97,12 +97,14 @@ jobs:
           exe_size, exe_sha = file_info(exe_path)
           zip_size, zip_sha = file_info(zip_path)
           repo = os.environ['GITHUB_REPOSITORY']
+          rel_tag = os.environ['RELEASE_TAG']
           notes = (
-              '## QuestUnlocker v2.0.0 (unified Quest 2 + Quest 3)\n'
+              '## QuestUnlocker ' + rel_tag + ' (unified Quest 2 + Quest 3)\n'
               '\n'
               'Unified auto-detecting bootloader unlocker hosted in **GoshaByte/Quest3Unlocker**: '
               'connect a Meta Quest 2 or Quest 3 and the tool detects the headset and firmware, then runs the matching engine.\n'
               '\n'
+              '- **v2.0.1 fix**: Quest 2 probe output now newline-terminates every field so an unreadable `/proc/sys/kernel/tainted` cannot merge into `tainted=wifi_on=1`; `tainted_mask` is informational only and no longer blocks the Quest 2 gate or post-boot verification.\n'
               '- **Meta Quest 2 (`hollywood`)**, build `52371960023100150` / kernel `4.19.325-cip132-st16-g78e749c3966f`: '
               'Keymaster64 chain flips RPMB `OVR0` byte8 `0x1C -> 0x1D` with one authenticated `0x203` write. No flashing, no wipe. '
               'Stock boot/vbmeta hash checked against the build OTA; `--restore <your manifest>` returns to locked `0x1C` (refuses if boot/vbmeta modified).\n'

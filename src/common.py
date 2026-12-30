@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "2.0.0"
+VERSION = "2.0.1"
 
 Q3_BUILDS = ("53145330037100520", "53145330044500520")
 Q3_MODEL = "Quest 3"
@@ -274,24 +274,33 @@ PROBE_PROPS = [
 ]
 
 
-def collect_props(adb_exe, serial, timeout=25):
-    parts = ["printf '%s='; getprop %s" % (k, k) for k in PROBE_PROPS]
-    parts += [
-        "printf 'uname_r='; uname -r",
-        "printf 'getenforce='; getenforce",
-        "printf 'tainted='; cat /proc/sys/kernel/tainted",
-        "printf 'wifi_on='; settings get global wifi_on",
-        "printf 'cmdline='; cat /proc/cmdline",
-    ]
-    cmd = [adb_exe] + (["-s", serial] if serial else []) + ["shell", "; ".join(parts)]
-    rc, out, err = run_process(cmd, timeout=timeout)
-    props = {"_rc": rc, "_err": (err or "").strip()[:300]}
+def parse_prop_lines(out):
+    """Parse key=value lines from a probe shell output."""
+    props = {}
     for line in out.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         if "=" in line:
             k, v = line.split("=", 1)
             k = k.strip()
             if re.match(r"^[A-Za-z0-9_.]+$", k):
                 props[k] = v.strip()
+    return props
+
+
+def collect_props(adb_exe, serial, timeout=25):
+    # Every probe ends with an explicit newline so a failing/empty command (e.g. an
+    # unreadable /proc/sys/kernel/tainted) can never merge its label with the next one.
+    parts = ["printf '%s='; getprop %s; printf '\\n'" % (k, k) for k in PROBE_PROPS]
+    parts += [
+        "printf 'uname_r='; uname -r; printf '\\n'",
+        "printf 'getenforce='; getenforce; printf '\\n'",
+        "printf 'tainted='; cat /proc/sys/kernel/tainted 2>/dev/null; printf '\\n'",
+        "printf 'wifi_on='; settings get global wifi_on 2>/dev/null; printf '\\n'",
+        "printf 'cmdline='; cat /proc/cmdline 2>/dev/null; printf '\\n'",
+    ]
+    cmd = [adb_exe] + (["-s", serial] if serial else []) + ["shell", "; ".join(parts)]
+    rc, out, err = run_process(cmd, timeout=timeout)
+    props = {"_rc": rc, "_err": (err or "").strip()[:300]}
+    props.update(parse_prop_lines(out))
     return props
 
 
