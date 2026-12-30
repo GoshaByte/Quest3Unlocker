@@ -151,6 +151,7 @@ python build\unified\main.py --check
 - Quest 2 engine chain was live-proven separately (read-only Phase 1 baseline + Phase 2A unlock write on a retail Quest 2 build `52371960023100150`); its `--restore` path is offline/static verified only. No Quest 2 or Quest 3 was attached while building this combined wrapper, so run one supervised unlock per headset model before wide public announcement.
 
 ## Credits
+hi lol - land
 
 - **GoshaByte** - original Quest3Unlocker + Quest2Unlocker project, exploit integration, ROP chains, tooling.
 - **meewene** - Quest3Unlocker 1.0.2 hardening, build-id keyed assets, Linux support, boot/recovery fixes (source mirrored in `sources/Quest3Unlocker-source.zip`).
