@@ -15,3 +15,5 @@
 *.pyd binary
 src/assets/device/* binary
 src/assets/tiramisu/* binary
+
+*.zip binary

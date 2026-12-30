@@ -1,41 +1,38 @@
-# Third-party components
+# Third-party and redistribution notes
 
-Quest3Unlocker is by **GoshaByte** (https://github.com/GoshaByte/Quest3Unlocker).
-The 1.0.2 release source was built from the hardened fork https://github.com/meewene/Quest3Unlocker;
-all upstream attribution and notices are preserved.
+QuestUnlocker is a unified wrapper around two engines, each kept as a source zip in `sources/`:
 
-Quest3Unlocker bundles unmodified third-party binaries and uses third-party libraries. They remain
-under their own upstream licenses and are not covered by any license that may be applied to the
-Quest3Unlocker code.
+- `sources/Quest3Unlocker-source.zip` - snapshot of **GoshaByte/Quest3Unlocker** v1.0.2 (https://github.com/GoshaByte/Quest3Unlocker), whose 1.0.2 source was hardened by **meewene** (https://github.com/meewene/Quest3Unlocker). All upstream attribution and notices are preserved in that zip (see its `THIRD_PARTY_NOTICES.md`).
+- `sources/Quest2Unlocker-source.zip` - Quest2Unlocker source (Keymaster64 chain modules, prebuilt ARM64 helpers, stock hashes, selftest).
 
-## Bundled binaries
+Both engines bundle unmodified third-party binaries/data and use third-party libraries. They remain under their own upstream licenses and are not covered by any license that may be applied to the QuestUnlocker wrapper code.
+
+## Quest 3 engine (in `sources/Quest3Unlocker-source.zip`)
 
 | Component | Where | Upstream / license |
 | --- | --- | --- |
-| Android SDK Platform-Tools (`adb.exe`, `fastboot.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`) | `src/assets/bin/` | https://developer.android.com/tools/releases/platform-tools — Apache License 2.0 |
-| MinGW-w64 winpthreads (`libwinpthread-1.dll`, shipped with Windows Platform-Tools) | `src/assets/bin/` | https://www.mingw-w64.org — MIT / BSD-3-Clause-style (`winpthreads` license) |
-| Tiramisu / KernelSU components (`libtiramisu.so`, `tiramisu-root`, `ksud`, `kernelsu-quest.ko`) | `src/assets/tiramisu/` | Tiramisu / KernelSU ecosystem; see the upstream projects for source and licenses |
-| SukiSU Ultra (`SukiSU_Nova.apk`) | `src/assets/tiramisu/` | https://sukisu.org — SukiSU project |
+| Android SDK Platform-Tools (`adb.exe`, `fastboot.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`) | `src/assets/bin/` (staged `quest3/assets/bin/`) | https://developer.android.com/tools/releases/platform-tools - Apache License 2.0 |
+| MinGW-w64 winpthreads (`libwinpthread-1.dll`) | `src/assets/bin/` | https://www.mingw-w64.org - MIT / BSD-3-Clause-style (`winpthreads` license) |
+| Tiramisu / KernelSU components (`libtiramisu.so`, `tiramisu-root`, `ksud`, `kernelsu-quest.ko`) | `src/assets/tiramisu/` | Tiramisu / KernelSU ecosystem |
+| SukiSU Ultra (`SukiSU_Nova.apk`) | `src/assets/tiramisu/` | https://sukisu.org - SukiSU project |
+| Unicorn Engine (`unicorn`, `libunicorn`/`unicorn.dll`) | runtime/build dependency | https://www.unicorn-engine.org - GPL-2.0 |
+| LIEF (`lief`) | runtime/build dependency | https://lief.re - Apache License 2.0 |
+| PyInstaller (bootloader) | build tool / bundled bootloader | https://pyinstaller.org - GPL-2.0 with bootloader exception |
 
-## Runtime and build dependencies
+## Quest 2 engine (in `sources/Quest2Unlocker-source.zip`)
 
-Installed via pip / `--setup` when running from source, or bundled into standalone executables by `build.py`:
-
-| Component | Role | Upstream / license |
+| Component | Where | Upstream / license |
 | --- | --- | --- |
-| Unicorn Engine (`unicorn`, native `libunicorn`/`unicorn.dll`) | runtime & build dependency | https://www.unicorn-engine.org — GPL-2.0 |
-| LIEF (`lief`) | runtime & build dependency | https://lief.re — Apache License 2.0 |
-| PyInstaller (bootloader bundled into standalone binaries) | optional build dependency | https://pyinstaller.org — GPL-2.0 with bootloader exception |
+| Android SDK Platform-Tools (`adb.exe`, `fastboot.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `libwinpthread-1.dll`) | `src/assets/bin/` (staged `quest2/assets/bin/`) | Apache License 2.0; `winpthreads` license |
+| Qualcomm QSEECom / ION client libs (`libQSEEComAPI.so`, `libion.so`) | `src/work/km_channel/out/` | Proprietary Qualcomm blobs extracted from the headset / matching firmware |
+| Keymaster64 TA image (`keymaster.img`) | `src/work/ota_2310/` | Signed Qualcomm/Meta firmware image (used on PC for command-table verification) |
+| `clean_controlled_write.json` | `src/work/der_import_fuzz/` | DER request template derived from the Quest 2 Keymaster TA analysis |
+| Custom ARM64 binaries (`k3rw.ko`, `lkm_loader`, `k3mb_client`, `slide_bin`, `k3_root_success`, `km_cmd_server`, `rpmb_sg`) | `src/work/` | Built for Quest 2 `hollywood` kernel `4.19.325-cip132-st16-g78e749c3966f`; C sources included |
+| Python `cryptography` | runtime dependency (AES-ECB in `LiveKMPrims`) | https://cryptography.io - Apache-2.0 / BSD |
+| Python `pyelftools` (`elftools`) | runtime dependency (ELF symbol/table parsing) | https://github.com/eliben/pyelftools - Public Domain |
 
-## Optional Linux setup downloads
+## Unity / privacy notes
 
-Not bundled in this repository; fetched on demand only when running `./quest3-unlocker.sh --setup` or `--from-source` on Linux:
-
-| Component | Role | Upstream / license |
-| --- | --- | --- |
-| Android SDK Platform-Tools for Linux | fallback `adb`/`fastboot` binary install | https://developer.android.com/tools/releases/platform-tools — Apache License 2.0 |
-| `nmeum/android-tools` | `--from-source` `adb`/`fastboot` build | https://github.com/nmeum/android-tools — Apache License 2.0 |
-| CPython source | fallback Python build when no package manager is present | https://www.python.org — Python Software Foundation License |
-
-If you redistribute a standalone binary (`Quest3Unlocker.exe` / `Quest3Unlocker`) or a source
-archive, keep the upstream license notices for the components listed above.
+- No author device serial number or author OVR0 baseline backup is bundled in either engine. Quest 2 baseline backups are created only from the connected headset's own RPMB.
+- Quest 2 flow makes no network connections, turns the headset's Wi-Fi off for the session, and does not contact Meta servers. Quest 3 flow uses Tiramisu/ADB/fastboot only.
+- If you redistribute `QuestUnlocker.exe` or the source zips, keep the upstream license notices above.

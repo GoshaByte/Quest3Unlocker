@@ -1,12 +1,12 @@
-name: Release Windows Executable
+name: Release QuestUnlocker
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (e.g. v1.0.1)
+        description: Release tag (e.g. v2.0.0)
         required: true
-        default: v1.0.1
+        default: v2.0.0
         type: string
   push:
     tags:
@@ -43,19 +43,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-build.txt
 
-      - name: Verify Windows host preflight
-        shell: python
-        run: |
-          import sys
-          sys.path.insert(0, 'src')
-          import linux_env
-          import unlock_core
-          report = linux_env.audit_environment(unlock_core.resource_root(), check_usb=False)
-          assert report['ok'], report
-
-      - name: Run source self-test
+      - name: Stage engines and run source self-test
         shell: pwsh
-        run: python src\main.py --check --no-pause
+        run: |
+          python build.py --stage-only
+          python build\unified\main.py --check --no-pause
 
       - name: Build Windows executable
         shell: pwsh
@@ -63,7 +55,7 @@ jobs:
 
       - name: Verify built executable
         shell: pwsh
-        run: .\dist\Quest3Unlocker.exe --check --no-pause
+        run: .\dist\QuestUnlocker.exe --check --no-pause
 
       - name: Package source archive, checksums, and release notes
         shell: python
@@ -76,68 +68,72 @@ jobs:
               h = hashlib.sha256()
               with open(path, 'rb') as f:
                   while True:
-                      chunk = f.read(4 << 20)
+                      chunk = f.read(8 << 20)
                       if not chunk:
                           break
                       h.update(chunk)
               size = os.path.getsize(path)
-              return size, size / (1024 * 1024), h.hexdigest()
+              return size, h.hexdigest()
 
-          exe_path = os.path.join('dist', 'Quest3Unlocker.exe')
-          zip_path = os.path.join('dist', 'Quest3Unlocker-source.zip')
+          exe_path = os.path.join('dist', 'QuestUnlocker.exe')
+          zip_path = os.path.join('dist', 'QuestUnlocker-source.zip')
           subprocess.check_call([
-              'git', 'archive', '--format=zip', '--prefix=Quest3Unlocker/', 'HEAD', '-o', zip_path,
+              'git', 'archive', '--format=zip', '--prefix=QuestUnlocker/', 'HEAD', '-o', zip_path,
           ])
 
-          exe_size, exe_mib, exe_sha = file_info(exe_path)
-          zip_size, zip_mib, zip_sha = file_info(zip_path)
+          asset_paths = [
+              exe_path,
+              zip_path,
+              os.path.join('sources', 'Quest3Unlocker-source.zip'),
+              os.path.join('sources', 'Quest2Unlocker-source.zip'),
+          ]
+          sums = []
+          for p in asset_paths:
+              _sz, sha = file_info(p)
+              sums.append('%s  %s' % (sha, os.path.basename(p)))
+          with open(os.path.join('dist', 'SHA256SUMS.txt'), 'w', encoding='utf-8', newline='\r\n') as f:
+              f.write('\n'.join(sums) + '\n')
+
+          exe_size, exe_sha = file_info(exe_path)
+          zip_size, zip_sha = file_info(zip_path)
           repo = os.environ['GITHUB_REPOSITORY']
-
-          with open(os.path.join('dist', 'SHA256SUMS.txt'), 'w', encoding='utf-8', newline='\n') as f:
-              f.write(f'{exe_sha}  Quest3Unlocker.exe\n')
-              f.write(f'{zip_sha}  Quest3Unlocker-source.zip\n')
-
           notes = (
-              '> [!IMPORTANT]\n'
-              '> **Tested on Meta Quest 3 (`53145330037100520`) — unlocked successfully.** Bootloader + critical unlock, `/system` patch, boot/vbmeta flashing, and clean Android boot with root and permissive SELinux were all verified on real hardware.\n'
+              '## QuestUnlocker v2.0.0 (unified Quest 2 + Quest 3)\n'
               '\n'
-              'Cross-platform (**Linux & Windows**) bootloader unlock and Android boot/root fix for **Meta Quest 3** on Horizon OS builds `53145330037100520` and `53145330044500520` (`UP1A.231005.007.A1`).\n'
+              'Unified auto-detecting bootloader unlocker hosted in **GoshaByte/Quest3Unlocker**: '
+              'connect a Meta Quest 2 or Quest 3 and the tool detects the headset and firmware, then runs the matching engine.\n'
               '\n'
-              f'**Credits:** The 1.0.2 release source was built from the hardened [meewene/Quest3Unlocker](https://github.com/meewene/Quest3Unlocker) fork of this project. All original exploit integration, keymaster ROP chains, system/boot patches, and Windows tooling credit belongs strictly to **GoshaByte** and the third-party projects in [THIRD_PARTY_NOTICES.md](https://github.com/{repo}/blob/main/THIRD_PARTY_NOTICES.md).\n'
-              '\n'
-              '### Highlights\n'
-              '\n'
-              '- **Clean first-time unlock boot**: Automatically wipes `metadata`, `userdata`, and `vision` in fastboot on locked -> unlocked transitions so Horizon OS boots cleanly with fresh unlocked KeyMint keys instead of looping into recovery.\n'
-              '- **Working recovery `adbd`**: Both bundled patched boot images patch recovery ramdisk `init` to remain SELinux Permissive (`adb shell` and `adb reboot` work in recovery).\n'
-              '- **Critical exploit & asset fixes**: Fixed the keymaster `S_after` leak key mismatch, keyed all build-specific assets by build ID instead of A/B slot, and hardened ROP bounds checks and revert logic.\n'
-              '- **Read-only preflight before RPMB unlock**: Validates device identity (`Quest 3` / `eureka` / `UP1A.231005.007.A1`), OTA/Virtual A/B snapshot state, GPT slot flags, `/system` SHA-256, and `boot`/`vbmeta` assets before touching RPMB.\n'
-              '- **Resume & multi-device support**: Added staged `pending_flash.json` auto-resume (`--resume-fastboot`, `--wipe`, `--build`), `--serial` selection, and strict `vbmeta` rewrite verification.\n'
-              '- **Native Linux support**: Distro-agnostic `./quest3-unlocker.sh` launcher with host preflight, guided `--setup` / `--from-source`, and vendor-wide USB udev rules (`2833`, `18d1`).\n'
+              '- **Meta Quest 2 (`hollywood`)**, build `52371960023100150` / kernel `4.19.325-cip132-st16-g78e749c3966f`: '
+              'Keymaster64 chain flips RPMB `OVR0` byte8 `0x1C -> 0x1D` with one authenticated `0x203` write. No flashing, no wipe. '
+              'Stock boot/vbmeta hash checked against the build OTA; `--restore <your manifest>` returns to locked `0x1C` (refuses if boot/vbmeta modified).\n'
+              '- **Meta Quest 3 (`eureka`)**, builds `53145330037100520` / `53145330044500520`: Quest3Unlocker v1.0.2 engine '
+              '(Tiramisu root, keymaster ROP `0x1c -> 0x1f`, `/system` 4-block patch, patched boot/vbmeta flash, first-unlock wipe of metadata/userdata/vision).\n'
               '\n'
               '### Assets\n'
               '\n'
               '| File | Size | SHA-256 |\n'
               '| --- | --- | --- |\n'
-              f'| `Quest3Unlocker.exe` (Windows x64 standalone) | {exe_size:,} bytes ({exe_mib:.2f} MiB) | `{exe_sha}` |\n'
-              f'| `Quest3Unlocker-source.zip` (full source + assets) | {zip_size:,} bytes ({zip_mib:.2f} MiB) | `{zip_sha}` |\n'
-              '| `SHA256SUMS.txt` | checksums | — |\n'
+              '| `QuestUnlocker.exe` | ' + format(exe_size, ',') + ' bytes | `' + exe_sha + '` |\n'
+              '| `QuestUnlocker-source.zip` | ' + format(zip_size, ',') + ' bytes | `' + zip_sha + '` |\n'
+              '| `Quest3Unlocker-source.zip` | Quest 3 engine source snapshot (v1.0.2) | see SHA256SUMS.txt |\n'
+              '| `Quest2Unlocker-source.zip` | Quest 2 engine source snapshot | see SHA256SUMS.txt |\n'
+              '| `SHA256SUMS.txt` | checksums for all assets | - |\n'
               '\n'
-              '### Quick start (Windows)\n'
+              '### Quick start\n'
               '\n'
               '```powershell\n'
-              'Get-FileHash .\\Quest3Unlocker.exe -Algorithm SHA256\n'
-              '.\\Quest3Unlocker.exe --check\n'
-              '.\\Quest3Unlocker.exe\n'
+              'Get-FileHash .\\QuestUnlocker.exe -Algorithm SHA256\n'
+              '.\\QuestUnlocker.exe --check\n'
+              '.\\QuestUnlocker.exe            # auto-detects Quest 2 or Quest 3\n'
               '```\n'
               '\n'
-              'On Linux, clone the repository (or extract `Quest3Unlocker-source.zip`) and run `./quest3-unlocker.sh --check` then `./quest3-unlocker.sh`.\n'
-              '\n'
               '> [!CAUTION]\n'
-              '> **First-time unlocking erases all user data and apps** (already-unlocked headsets are not wiped). Back up first, keep USB connected throughout, never relock the bootloader, and never flash `xbl*`, `abl*`, `imagefv*`, `tz*`, or `hyp*`.\n'
+              '> **Quest 3 first-time unlock erases all user data and apps** (already-unlocked headsets are not wiped). '
+              'Quest 2 unlock does not wipe or flash. Keep USB connected, never relock a Quest 3, never flash `xbl*`, `abl*`, `imagefv*`, `tz*`, `hyp*`.\n'
               '\n'
-              f'Full docs, troubleshooting, and reference hashes: [README.md](https://github.com/{repo}#readme) · [THIRD_PARTY_NOTICES.md](https://github.com/{repo}/blob/main/THIRD_PARTY_NOTICES.md)\n'
+              'Full docs, safety details, credits and build steps: [README.md](https://github.com/' + repo + '#readme) | '
+              '[THIRD_PARTY_NOTICES.md](https://github.com/' + repo + '/blob/main/THIRD_PARTY_NOTICES.md)\n'
           )
-
           with open(os.path.join('dist', 'release-notes.md'), 'w', encoding='utf-8', newline='\n') as f:
               f.write(notes)
 
@@ -155,21 +151,19 @@ jobs:
           tag = os.environ['RELEASE_TAG']
           sha = os.environ['GITHUB_SHA']
           assets = [
-              os.path.join('dist', 'Quest3Unlocker.exe'),
-              os.path.join('dist', 'Quest3Unlocker-source.zip'),
+              os.path.join('dist', 'QuestUnlocker.exe'),
+              os.path.join('dist', 'QuestUnlocker-source.zip'),
+              os.path.join('sources', 'Quest3Unlocker-source.zip'),
+              os.path.join('sources', 'Quest2Unlocker-source.zip'),
               os.path.join('dist', 'SHA256SUMS.txt'),
           ]
           notes_file = os.path.join('dist', 'release-notes.md')
-          exists = subprocess.run([gh, 'release', 'view', tag, '-R', repo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+          exists = subprocess.run([gh, 'release', 'view', tag, '-R', repo],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
           if exists:
-              subprocess.check_call([gh, 'release', 'edit', tag, '-R', repo, '--title', f'Quest3Unlocker {tag}', '--notes-file', notes_file])
+              subprocess.check_call([gh, 'release', 'edit', tag, '-R', repo, '--title', 'QuestUnlocker ' + tag,
+                                     '--notes-file', notes_file])
               subprocess.check_call([gh, 'release', 'upload', tag, '-R', repo, '--clobber', *assets])
           else:
-              subprocess.check_call([
-                  gh, 'release', 'create', tag,
-                  '-R', repo,
-                  '--target', sha,
-                  '--title', f'Quest3Unlocker {tag}',
-                  '--notes-file', notes_file,
-                  *assets,
-              ])
+              subprocess.check_call([gh, 'release', 'create', tag, '-R', repo, '--target', sha,
+                                     '--title', 'QuestUnlocker ' + tag, '--notes-file', notes_file, *assets])

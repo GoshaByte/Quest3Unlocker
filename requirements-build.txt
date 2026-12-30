@@ -1,3 +1,6 @@
+# Build/runtime dependencies for QuestUnlocker (Tested with Python 3.14 x64, Windows)
 pyinstaller==6.22.3
 unicorn==2.1.4
 lief==1.0.0
+cryptography>=41.0
+pyelftools>=0.29

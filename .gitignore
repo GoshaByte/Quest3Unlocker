@@ -1,4 +1,4 @@
-# Build outputs
+# Build outputs (keep sources/*.zip!)
 /build/
 /dist/
 *.spec
@@ -10,12 +10,6 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-
-# Local image dumps and archives
-/dumps/
-/*.zip
-/*.7z
-/Quest3Unlocker.exe
 
 # Logs
 *.log
