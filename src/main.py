@@ -253,6 +253,7 @@ def run_quest2_branch(res, serial, args, log):
         data_dir=data_dir,
         restore=args.restore,
         fix_recovery=bool(getattr(args, "fix_recovery", False)),
+        wipe_data=bool(getattr(args, "wipe_data", False)),
         known_q2=_q2_known_serial(serial, args),
     )
     try:
@@ -435,7 +436,14 @@ def _confirm_action(kind, props, args, log):
             print("  - Quest 2 recovery repair (--fix-recovery): flash active-slot vbmeta/vbmeta_system/vbmeta_vendor")
             print("    with flags=3 (stock OTA images, only byte 123 changed; disables AVB verification + dm-verity)")
             print("  - erase misc BCB (stale recovery/wipe prompt), fastboot continue, boot Android and verify")
-            print("  - NO userdata/metadata wipe; boot/system/devinfo untouched; requires an unlocked Quest 2")
+            if getattr(args, "wipe_data", False):
+                print("  - WIPE metadata/userdata/vision (factory reset) because old locked-state userdata cannot")
+                print("    be decrypted while unlocked")
+                print()
+                print("WARNING: --wipe-data ERASES ALL USER DATA AND APPS on the headset. Back up first if possible.")
+            else:
+                print("  - NO userdata/metadata wipe; boot/system/devinfo untouched; requires an unlocked Quest 2")
+                print("    (if it still lands in recovery, re-run with --fix-recovery --wipe-data)")
             print()
             print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
         elif args.restore is not None:
@@ -451,8 +459,11 @@ def _confirm_action(kind, props, args, log):
             print("  - verify stock boot/vbmeta hashes, then flip ONE bit in RPMB OVR0 (byte8 0x1C -> 0x1D)")
             print("    through Keymaster 0x203 (one authenticated write, verified via 0x202 + SG_IO + write counter)")
             print("  - flash active-slot vbmeta/vbmeta_system/vbmeta_vendor with flags=3 (AVB verification + dm-verity disabled)")
-            print("  - erase misc BCB, boot Android via fastboot continue, verify unlocked state + data intact")
-            print("  - NO userdata/metadata wipe, NO boot/system change (Wi-Fi is turned OFF for the session)")
+            print("  - erase misc BCB, wipe metadata/userdata/vision (factory reset), boot Android via fastboot continue")
+            print("  - NO boot/system change (Wi-Fi is turned OFF for the session)")
+            print()
+            print("WARNING: First-time unlocking ERASES ALL USER DATA AND APPS on this Quest 2 (factory reset) because")
+            print("         old locked-state userdata cannot be decrypted once the bootloader is unlocked. Back up first.")
             print()
             print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
@@ -510,6 +521,9 @@ def main(argv=None):
                     help="Quest 2 only: repair an unlocked Quest 2 stuck in Android recovery (\"Can't load Android "
                          "system. Your data may be corrupt\"): flash active-slot vbmeta flags=3, clear misc BCB, boot "
                          "Android (no data wipe)")
+    ap.add_argument("--wipe-data", action="store_true",
+                    help="Quest 2 only, with --fix-recovery: erase metadata/userdata/vision (factory reset) because "
+                         "old locked-state userdata cannot be decrypted while unlocked")
     ap.add_argument("--yes", action="store_true", help="skip the YES confirmation prompt")
     ap.add_argument("--no-pause", action="store_true", help="do not wait for Enter before closing")
     ap.add_argument("--serial", default=None, help="adb/fastboot serial of the target headset")
@@ -562,6 +576,9 @@ def main(argv=None):
     if args.fix_recovery and args.resume_fastboot:
         print("ERROR: --fix-recovery and --resume-fastboot cannot be combined.")
         return 2
+    if args.wipe_data and not args.fix_recovery:
+        print("ERROR: --wipe-data requires --fix-recovery (Quest 2 recovery repair).")
+        return 2
 
     base_data = os.path.abspath(os.path.expanduser(args.data_dir)) if args.data_dir else common.default_data_dir()
     log_path = os.path.join(base_data, "logs", "questunlocker-%s.log"
@@ -591,6 +608,9 @@ def main(argv=None):
             if args.fix_recovery and kind != "quest2":
                 raise common.QuestUnlockerError(
                     "--fix-recovery is only supported for Meta Quest 2. The connected headset is a Quest 3.")
+            if args.wipe_data and kind != "quest2":
+                raise common.QuestUnlockerError(
+                    "--wipe-data is only supported for Meta Quest 2.")
             if (args.wipe or args.build is not None) and kind != "quest3":
                 raise common.QuestUnlockerError("--wipe and --build are Quest 3 fastboot-resume options only.")
             if not _confirm_action(kind, tgt["props"], args, log):
