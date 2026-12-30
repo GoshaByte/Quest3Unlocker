@@ -166,7 +166,7 @@ jobs:
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
           if exists:
               subprocess.check_call([gh, 'release', 'edit', tag, '-R', repo, '--title', 'QuestUnlocker ' + tag,
-                                     '--notes-file', notes_file])
+                                     '--notes-file', notes_file, '--draft=false'])
               subprocess.check_call([gh, 'release', 'upload', tag, '-R', repo, '--clobber', *assets])
           else:
               subprocess.check_call([gh, 'release', 'create', tag, '-R', repo, '--target', sha,
