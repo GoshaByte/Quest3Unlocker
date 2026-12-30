@@ -12,7 +12,9 @@ This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.0.0** 
 Any other model, codename or firmware (Quest Pro, Quest 3S, wrong build, modded boot/vbmeta for the Quest 2 flow, etc.) is **rejected before anything is changed**.
 
 > [!CAUTION]
+> - This exploit is **ONLY** support on Quest 3 and Quest 2, all other headsets are unsupported.
 > - **Quest 3 first-time unlock ERASES ALL USER DATA AND APPS** (`metadata`, `userdata`, `vision` are wiped for the locked -> unlocked transition so Android can create fresh unlocked keys). Back up first. Already-unlocked Quest 3 headsets are not wiped.
+> - **Quest 2 unlock IS UNRELIABLE, run it on your Quest 2 at your own risk.**
 > - **Quest 2 unlock does NOT wipe and does NOT flash anything**; only the RPMB lock byte is flipped.
 > - **Do not unplug USB** while the tool is running.
 > - **Never relock** a Quest 3 after using this tool. For Quest 2 use only `--restore` with your own baseline manifest (and only while boot/vbmeta are stock).
