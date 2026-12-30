@@ -153,7 +153,7 @@ python build\unified\main.py --check
 ## Credits
 hi lol - land
 
-- **GoshaByte** - original Quest3Unlocker + Quest2Unlocker project, exploit integration, ROP chains, tooling.
+- **GoshaByte** - original Quest3Unlocker project, exploit integration, ROP chains, tooling.
 - **meewene** - Quest3Unlocker 1.0.2 hardening, build-id keyed assets, Linux support, boot/recovery fixes (source mirrored in `sources/Quest3Unlocker-source.zip`).
-- **Land64** - contributor.
+- **Land64** - contributor, original Quest2Unlocker project.
 - Upstream third-party projects listed in `THIRD_PARTY_NOTICES.md`.
