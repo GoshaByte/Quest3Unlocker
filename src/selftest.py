@@ -22,7 +22,8 @@ def run_check(res, log=print):
         _require(os.path.exists(p), "missing Quest 3 engine file: " + rel)
     for rel in ("q2core.py", "q2_selftest.py", "work/lkm/k3rw.ko", "work/ota_2310/keymaster.img",
                 "work/der_import_fuzz/live_phase1_unlock_read.py", "assets/stock_hashes.json",
-                "assets/bin/adb.exe"):
+                "assets/bin/adb.exe", "assets/vbmeta/vbmeta.img", "assets/vbmeta/vbmeta_system.img",
+                "assets/vbmeta/vbmeta_vendor.img"):
         p = os.path.join(q2, *rel.split("/"))
         _require(os.path.exists(p), "missing Quest 2 engine file: " + rel)
     log("[ok] unified engine trees present (Quest 3 1.0.2 + Quest 2)")

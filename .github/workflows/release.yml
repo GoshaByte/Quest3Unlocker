@@ -6,7 +6,7 @@ on:
       tag:
         description: Release tag (e.g. v2.0.0)
         required: true
-        default: v2.0.1
+        default: v2.1.0
         type: string
   push:
     tags:
@@ -104,10 +104,10 @@ jobs:
               'Unified auto-detecting bootloader unlocker hosted in **GoshaByte/Quest3Unlocker**: '
               'connect a Meta Quest 2 or Quest 3 and the tool detects the headset and firmware, then runs the matching engine.\n'
               '\n'
-              '- **v2.0.1 fix**: Quest 2 probe output now newline-terminates every field so an unreadable `/proc/sys/kernel/tainted` cannot merge into `tainted=wifi_on=1`; `tainted_mask` is informational only and no longer blocks the Quest 2 gate or post-boot verification.\n'
+              '- **v2.1.0 (Quest 2 unlocked-boot fix)**: Quest 2 unlock now also flashes the three active-slot `vbmeta`/`vbmeta_system`/`vbmeta_vendor` partitions with `flags=3` (AVB verification + dm-verity disabled; exact stock OTA images with only byte 123 changed) and erases the stale `misc` BCB, fixing the post-unlock "Can\'t load Android system. Your data may be corrupt" recovery loop. **No userdata/metadata wipe; `boot`/`system` untouched.** New `--fix-recovery` repairs an already-unlocked Quest 2 stuck in recovery (adb `recovery` or fastboot). `work/rpmb_sg/devinfo_sg.py` now reads the RPMB PTBL and finds BTMK at LBA 12 or 780. Also keeps the v2.0.1 probe-parsing + `tainted_mask` informational fix.\n'
               '- **Meta Quest 2 (`hollywood`)**, build `52371960023100150` / kernel `4.19.325-cip132-st16-g78e749c3966f`: '
-              'Keymaster64 chain flips RPMB `OVR0` byte8 `0x1C -> 0x1D` with one authenticated `0x203` write. No flashing, no wipe. '
-              'Stock boot/vbmeta hash checked against the build OTA; `--restore <your manifest>` returns to locked `0x1C` (refuses if boot/vbmeta modified).\n'
+              'Keymaster64 chain flips RPMB `OVR0` byte8 `0x1C -> 0x1D` with one authenticated `0x203` write; then flashes active-slot vbmeta `flags=3` + `erase misc`, boots Android and verifies data/package list intact. '
+              'Stock boot/vbmeta hash checked against the build OTA; `--fix-recovery` repairs the recovery/data-corrupt boot loop without wiping; `--restore <your manifest>` reflashes stock vbmeta (`flags=0`) then returns to locked `0x1C` (refuses if boot modified).\n'
               '- **Meta Quest 3 (`eureka`)**, builds `53145330037100520` / `53145330044500520`: Quest3Unlocker v1.0.2 engine '
               '(Tiramisu root, keymaster ROP `0x1c -> 0x1f`, `/system` 4-block patch, patched boot/vbmeta flash, first-unlock wipe of metadata/userdata/vision).\n'
               '\n'
@@ -131,7 +131,9 @@ jobs:
               '\n'
               '> [!CAUTION]\n'
               '> **Quest 3 first-time unlock erases all user data and apps** (already-unlocked headsets are not wiped). '
-              'Quest 2 unlock does not wipe or flash. Keep USB connected, never relock a Quest 3, never flash `xbl*`, `abl*`, `imagefv*`, `tz*`, `hyp*`.\n'
+              'Quest 2 unlock does not wipe userdata; it flashes only the three active-slot vbmeta partitions with `flags=3` and erases `misc`. '
+              'Quest 2 stuck in recovery ("Can\'t load Android system. Your data may be corrupt")? Run `--fix-recovery`. '
+              'Keep USB connected, never relock a Quest 3, never flash `xbl*`, `abl*`, `imagefv*`, `tz*`, `hyp*`.\n'
               '\n'
               'Full docs, safety details, credits and build steps: [README.md](https://github.com/' + repo + '#readme) | '
               '[THIRD_PARTY_NOTICES.md](https://github.com/' + repo + '/blob/main/THIRD_PARTY_NOTICES.md)\n'

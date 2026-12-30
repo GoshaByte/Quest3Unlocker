@@ -4,6 +4,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import traceback
 
@@ -196,6 +197,47 @@ def _q2_data_dir(args):
     return q2core.default_data_dir()
 
 
+def _q2_known_serial(serial, args):
+    """True if a previous Quest2Unlocker run directory exists for this adb/fastboot serial."""
+    if not serial:
+        return False
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", serial)
+    runs = os.path.join(_q2_data_dir(args), "runs")
+    try:
+        if os.path.isdir(runs):
+            for name in os.listdir(runs):
+                if name.startswith(safe + "_"):
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def _wait_for_adb_device_or_recovery(adb_exe, serial_hint, timeout, log):
+    import time
+    t0 = time.time()
+    last = 0.0
+    while time.time() - t0 < timeout:
+        entries = common.list_adb(adb_exe)
+        if serial_hint:
+            st = next((s for ser, s in entries if ser == serial_hint), None)
+            if st in ("device", "recovery"):
+                return serial_hint, st
+        else:
+            ready = [(s, st) for s, st in entries if st in ("device", "recovery")]
+            if len(ready) == 1:
+                return ready[0]
+            if len(ready) > 1:
+                raise common.QuestUnlockerError(
+                    "Multiple adb devices are online (%s). Connect only one headset or pass --serial <SERIAL>."
+                    % ", ".join(s for s, _ in ready))
+        if time.time() - t0 - last >= 15:
+            last = time.time() - t0
+            log("[*] Waiting for Quest headset (adb Android or recovery mode)... (%.0fs)" % (time.time() - t0))
+        time.sleep(1.5)
+    return None, None
+
+
 def run_quest2_branch(res, serial, args, log):
     import q2core
 
@@ -210,9 +252,13 @@ def run_quest2_branch(res, serial, args, log):
         yes=True,
         data_dir=data_dir,
         restore=args.restore,
+        fix_recovery=bool(getattr(args, "fix_recovery", False)),
+        known_q2=_q2_known_serial(serial, args),
     )
     try:
-        if args.restore is not None:
+        if a2.fix_recovery:
+            rc, _ = q2core.flow_fix_recovery(dev, a2, log)
+        elif args.restore is not None:
             rc, _ = q2core.flow_restore(dev, a2, log)
         else:
             rc, _ = q2core.flow_unlock(dev, a2, log)
@@ -268,7 +314,19 @@ def _resolve_target(res, args, log):
         return out
 
     wait_s = min(args.wait, 8) if args.status else args.wait
-    serial = common.wait_for_adb_device(adb_exe, args.serial, wait_s, log)
+    if getattr(args, "fix_recovery", False):
+        serial_r, state_r = _wait_for_adb_device_or_recovery(adb_exe, args.serial, wait_s, log)
+        if serial_r and state_r == "recovery":
+            log("[*] Detected device in recovery mode (adb state 'recovery'): %s" % serial_r)
+            if _q2_known_serial(serial_r, args):
+                log("    [ok] found a previous Quest 2 run for this serial in the Quest2Unlocker data directory.")
+            else:
+                log("    [warn] no previous Quest 2 run found for this serial yet; will verify fastboot identity before flashing.")
+            return {"adb_exe": adb_exe, "fb_exe": fb_exe, "serial": serial_r, "props": {},
+                    "kind": "quest2", "transport": "recovery"}
+        serial = serial_r
+    else:
+        serial = common.wait_for_adb_device(adb_exe, args.serial, wait_s, log)
     if serial:
         props = common.collect_props(adb_exe, serial)
         kind = common.classify_props(props)
@@ -305,6 +363,20 @@ def _resolve_target(res, args, log):
         kind = common.identify_fastboot(fb_exe, fserial)
         saved = _q3_pending_state(fserial)
         log("[*] Device %s is in fastboot mode (detected: %s)." % (fserial, kind or "unknown"))
+        if getattr(args, "fix_recovery", False):
+            if kind == "quest3":
+                raise common.QuestUnlockerError(
+                    "--fix-recovery is Quest 2 only. The connected fastboot device identifies as a Quest 3 (eureka). "
+                    "Nothing was changed.")
+            if kind != "quest2" and not _q2_known_serial(fserial, args):
+                raise common.QuestUnlockerError(
+                    "A fastboot device is connected but could not be positively identified as a Quest 2 (hollywood), "
+                    "and no previous Quest 2 run was found for serial %s. Refusing to touch it. Nothing was changed."
+                    % fserial)
+            log("[*] Quest 2 in fastboot mode (detected: %s); --fix-recovery will repair the recovery boot loop."
+                % (kind or "known Quest 2 serial"))
+            out.update(transport="fastboot", serial=fserial, kind="quest2", props={})
+            return out
         if kind == "quest3" or saved is not None:
             if saved is not None:
                 out.update(transport="fastboot", serial=fserial, kind="quest3")
@@ -316,10 +388,17 @@ def _resolve_target(res, args, log):
         if kind == "quest2":
             raise common.QuestUnlockerError(
                 "The Quest 2 is in fastboot mode. Boot it normally into Android (home screen), enable USB debugging "
-                "and re-run QuestUnlocker.")
+                "and re-run QuestUnlocker. If it is stuck in recovery / boots to \"Can't load Android system. Your "
+                "data may be corrupt\", re-run with --fix-recovery.")
         raise common.QuestUnlockerError(
             "A device is in fastboot mode, but its model could not be identified. Boot it to Android, or for an "
             "interrupted Quest 3 flash use --resume-fastboot.")
+    rec = [s for s, st in common.list_adb(adb_exe) if st == "recovery"]
+    if rec:
+        raise common.QuestUnlockerError(
+            "Headset %s is in recovery mode (adb state 'recovery'). If it is a Quest 2 showing \"Can't load Android "
+            "system. Your data may be corrupt\", run QuestUnlocker with --fix-recovery (Quest 2 boot fix, no data wipe)."
+            % rec[0])
     raise common.QuestUnlockerError(
         "No Quest headset found in adb or fastboot mode. Connect the Quest 2 or Quest 3 via USB, enable Developer "
         "Mode + USB Debugging, unlock it to the home screen and accept the USB debugging prompt.")
@@ -352,19 +431,28 @@ def _confirm_action(kind, props, args, log):
         print("Only for Meta Quest 3 on build 53145330037100520 or 53145330044500520.")
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     else:
-        if args.restore is not None:
+        if getattr(args, "fix_recovery", False):
+            print("  - Quest 2 recovery repair (--fix-recovery): flash active-slot vbmeta/vbmeta_system/vbmeta_vendor")
+            print("    with flags=3 (stock OTA images, only byte 123 changed; disables AVB verification + dm-verity)")
+            print("  - erase misc BCB (stale recovery/wipe prompt), fastboot continue, boot Android and verify")
+            print("  - NO userdata/metadata wipe; boot/system/devinfo untouched; requires an unlocked Quest 2")
+            print()
+            print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
+        elif args.restore is not None:
             print("  - restore the RPMB OVR0 lock byte8 0x1D -> 0x1C from YOUR OWN Quest 2 baseline manifest")
-            print("  - verify stock boot/vbmeta partitions before writing, then write via ONE Keymaster 0x203")
-            print("  - reboot to bootloader, verify locked state, boot Android via fastboot continue, verify")
-            print("  - NO partition is flashed and NO data is wiped")
+            print("  - first reflash the three active-slot STOCK vbmeta images (flags=0) while still unlocked")
+            print("  - verify stock boot/vbmeta partitions, write via ONE Keymaster 0x203, reboot to bootloader")
+            print("  - verify locked state, boot Android via fastboot continue, verify locked/green")
+            print("  - NO userdata wipe and NO boot/system change")
             print()
             print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
         else:
             print("  - deploy Tiramisu temporary root + hidden k3rw LKM on the connected Quest 2")
             print("  - verify stock boot/vbmeta hashes, then flip ONE bit in RPMB OVR0 (byte8 0x1C -> 0x1D)")
             print("    through Keymaster 0x203 (one authenticated write, verified via 0x202 + SG_IO + write counter)")
-            print("  - reboot to bootloader, verify unlocked state, boot Android via fastboot continue, verify")
-            print("  - NO partition is flashed and NO data is wiped (Wi-Fi is turned OFF for the session)")
+            print("  - flash active-slot vbmeta/vbmeta_system/vbmeta_vendor with flags=3 (AVB verification + dm-verity disabled)")
+            print("  - erase misc BCB, boot Android via fastboot continue, verify unlocked state + data intact")
+            print("  - NO userdata/metadata wipe, NO boot/system change (Wi-Fi is turned OFF for the session)")
             print()
             print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
@@ -418,6 +506,10 @@ def main(argv=None):
     ap.add_argument("--status", action="store_true", help="read-only device/firmware/state report; changes nothing")
     ap.add_argument("--restore", metavar="MANIFEST", default=None,
                     help="Quest 2 only: restore OVR0 to YOUR OWN Phase 1 baseline manifest and reboot locked/green")
+    ap.add_argument("--fix-recovery", action="store_true",
+                    help="Quest 2 only: repair an unlocked Quest 2 stuck in Android recovery (\"Can't load Android "
+                         "system. Your data may be corrupt\"): flash active-slot vbmeta flags=3, clear misc BCB, boot "
+                         "Android (no data wipe)")
     ap.add_argument("--yes", action="store_true", help="skip the YES confirmation prompt")
     ap.add_argument("--no-pause", action="store_true", help="do not wait for Enter before closing")
     ap.add_argument("--serial", default=None, help="adb/fastboot serial of the target headset")
@@ -464,6 +556,12 @@ def main(argv=None):
     if args.status and args.restore is not None:
         print("ERROR: --status and --restore cannot be combined.")
         return 2
+    if args.fix_recovery and args.restore is not None:
+        print("ERROR: --fix-recovery and --restore cannot be combined.")
+        return 2
+    if args.fix_recovery and args.resume_fastboot:
+        print("ERROR: --fix-recovery and --resume-fastboot cannot be combined.")
+        return 2
 
     base_data = os.path.abspath(os.path.expanduser(args.data_dir)) if args.data_dir else common.default_data_dir()
     log_path = os.path.join(base_data, "logs", "questunlocker-%s.log"
@@ -490,6 +588,9 @@ def main(argv=None):
             if args.restore is not None and kind != "quest2":
                 raise common.QuestUnlockerError(
                     "--restore is only supported for Meta Quest 2. The connected headset is a Quest 3.")
+            if args.fix_recovery and kind != "quest2":
+                raise common.QuestUnlockerError(
+                    "--fix-recovery is only supported for Meta Quest 2. The connected headset is a Quest 3.")
             if (args.wipe or args.build is not None) and kind != "quest3":
                 raise common.QuestUnlockerError("--wipe and --build are Quest 3 fastboot-resume options only.")
             if not _confirm_action(kind, tgt["props"], args, log):

@@ -2,11 +2,11 @@
 
 [![Repository](https://img.shields.io/badge/GitHub-GoshaByte%2FQuest3Unlocker-blue)](https://github.com/GoshaByte/Quest3Unlocker)
 
-This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.0.1** - one Windows executable that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
+This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.1.0** - one Windows executable that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
 
 | Headset | Codename | Supported firmware | Engine | What it does |
 | --- | --- | --- | --- | --- |
-| **Meta Quest 2** | `hollywood` | build **`52371960023100150`** (`UP1A.231005.007.A1`, kernel `4.19.325-cip132-st16-g78e749c3966f`) | Quest 2 engine | Keymaster64 TA `0x10B` DER chain + single authenticated `0x203` write flips RPMB `OVR0` `byte8` `0x1C -> 0x1D`. **No flashing, no wipe.** `--restore` returns to your own locked baseline. |
+| **Meta Quest 2** | `hollywood` | build **`52371960023100150`** (`UP1A.231005.007.A1`, kernel `4.19.325-cip132-st16-g78e749c3966f`) | Quest 2 engine | Keymaster64 TA `0x10B` DER chain + single authenticated `0x203` write flips RPMB `OVR0` `byte8` `0x1C -> 0x1D`; then flashes active-slot `vbmeta`/`vbmeta_system`/`vbmeta_vendor` with **`flags=3`** (AVB verification + dm-verity disabled; stock OTA images, byte 123 changed) and clears the `misc` BCB. **No data wipe; boot/system untouched.** `--fix-recovery` repairs a stuck recovery boot; `--restore` reflashes stock vbmeta and returns to your own locked baseline. |
 | **Meta Quest 3** | `eureka` | builds **`53145330037100520`** (tested on hardware) / **`53145330044500520`** (assets verified offline; requires pre-existing root), display `UP1A.231005.007.A1` | Quest 3 engine (v1.0.2) | Tiramisu temporary root -> keymaster64 ROP unlock `0x1c -> 0x1f` -> 4-block `/system` patch -> flash patched `boot` + `vbmeta` (disable verity/verification) -> first-time unlock wipes `metadata`/`userdata`/`vision`. |
 
 Any other model, codename or firmware (Quest Pro, Quest 3S, wrong build, modded boot/vbmeta for the Quest 2 flow, etc.) is **rejected before anything is changed**.
@@ -15,9 +15,10 @@ Any other model, codename or firmware (Quest Pro, Quest 3S, wrong build, modded 
 > - This exploit is **ONLY** support on Quest 3 and Quest 2, all other headsets are unsupported.
 > - **Quest 3 first-time unlock ERASES ALL USER DATA AND APPS** (`metadata`, `userdata`, `vision` are wiped for the locked -> unlocked transition so Android can create fresh unlocked keys). Back up first. Already-unlocked Quest 3 headsets are not wiped.
 > - **Quest 2 unlock IS UNRELIABLE, run it on your Quest 2 at your own risk.**
-> - **Quest 2 unlock does NOT wipe and does NOT flash anything**; only the RPMB lock byte is flipped.
+> - **Quest 2 unlock does NOT wipe data and does NOT touch `boot`, `system`, `metadata` or `userdata`.** It flips the RPMB lock byte and flashes the three active-slot vbmeta partitions with `flags=3` (plus `erase misc` BCB), which is the live-proven fix for the post-unlock "Can't load Android system. Your data may be corrupt" recovery loop.
+> - **Quest 2 stuck in recovery after an older unlock?** Run `QuestUnlocker.exe --fix-recovery` with the headset connected (recovery adb or fastboot); it flashes the vbmeta `flags=3` fix and clears `misc` without wiping data. Do **not** pick Factory data reset.
 > - **Do not unplug USB** while the tool is running.
-> - **Never relock** a Quest 3 after using this tool. For Quest 2 use only `--restore` with your own baseline manifest (and only while boot/vbmeta are stock).
+> - **Never relock** a Quest 3 after using this tool. For Quest 2 use only `--restore` with your own baseline manifest (it reflashes the stock vbmeta images before writing `0x1C`; custom `boot` still refuses).
 > - **Never flash `xbl*`, `abl*`, `imagefv*`, `tz*` or `hyp*`** - hard-brick risk. This tool never touches them.
 > - Only run on a headset you own.
 
@@ -35,15 +36,17 @@ Double-click `QuestUnlocker.exe` (or run from a terminal). It waits for the head
 ```powershell
 QuestUnlocker.exe                      # auto-detect Quest 2 or Quest 3 and unlock
 QuestUnlocker.exe --status             # read-only device/firmware/state report (adb or fastboot)
-QuestUnlocker.exe --restore "C:\...\phase1\manifest_....json"   # Quest 2 ONLY: restore locked baseline
+QuestUnlocker.exe --fix-recovery        # Quest 2 ONLY: repair "Can't load Android system / data may be corrupt" recovery loop (no wipe)
+QuestUnlocker.exe --restore "C:\...\phase1\manifest_....json"   # Quest 2 ONLY: reflash stock vbmeta + restore locked baseline
 QuestUnlocker.exe --check              # offline self-test of both engines (no headset needed)
 ```
 
 | Option | Description |
 | --- | --- |
 | `--status` | Read-only report. Works in adb mode for both headsets, and in fastboot mode (prints `getvar unlocked`, `current-slot`, `oem device-info`). |
-| `--restore MANIFEST` | **Quest 2 only.** Restore RPMB `OVR0` `byte8 0x1D -> 0x1C` from YOUR OWN Phase 1 baseline manifest; verifies stock boot/vbmeta hashes first and refuses if modified; reboots via fastboot and verifies locked/green Android. |
-| `--check` | Offline self-test: Quest 3 engine (assets, hash pins, ROP builders) + Quest 2 engine (assets, stock hashes, Keymaster/k3rw pins, guards, 0x203 single-write window, OVR0 diff gates, mocked unlock/restore flows) + auto-detection classification. |
+| `--fix-recovery` | **Quest 2 only.** Repair an unlocked Quest 2 stuck in Android recovery ("Can't load Android system. Your data may be corrupt") / boot loop. Works with the headset in recovery mode (adb state `recovery`) or already in fastboot: flashes active-slot `vbmeta`/`vbmeta_system`/`vbmeta_vendor` with `flags=3` (stock OTA images, byte 123 changed), erases `misc` BCB, boots Android via `fastboot continue`, verifies data intact. No userdata/metadata wipe. Refuses Quest 3 and unidentified devices. |
+| `--restore MANIFEST` | **Quest 2 only.** Restore RPMB `OVR0` `byte8 0x1D -> 0x1C` from YOUR OWN Phase 1 baseline manifest; first reflashes the three active-slot stock vbmeta images (`flags=0`) while still unlocked, then verifies stock boot/vbmeta hashes and refuses if `boot` is modified; writes `0x1C`, reboots via fastboot and verifies locked/green Android. No data wipe. |
+| `--check` | Offline self-test: Quest 3 engine (assets, hash pins, ROP builders) + Quest 2 engine (assets, stock hashes, vbmeta flags=3 image generation, PTBL BTMK lookup LBA 12/780, Keymaster/k3rw pins, guards, 0x203 single-write window, OVR0 diff gates, mocked unlock/fix-recovery/restore flows) + auto-detection classification. |
 | `--yes` | Skip the confirmation prompt. |
 | `--no-pause` | Do not wait for Enter before closing (for scripts). |
 | `--serial ID` | Target a specific adb/fastboot serial when multiple devices are attached. |
@@ -61,7 +64,8 @@ QuestUnlocker.exe --check              # offline self-test of both engines (no h
 - **Quest 3 data**: `%LOCALAPPDATA%\Quest3Unlocker\` (`logs\`, `work\`, `work\pending_flash.json`). Unchanged from Quest3Unlocker 1.0.2.
 - **Quest 2 data**: `%LOCALAPPDATA%\Quest2Unlocker\`
   - `logs\quest2unlocker-*.log`
-  - `runs\<serial>_<date>-<time>_unlock\` with `phase1\manifest_*.json` + 3 `.bin` baseline backups, `phase2a\...`, `stock_check_unlock.json`, `fastboot\fastboot_device_info.txt`, `postboot.json`, `summary.json`
+  - `runs\<serial>_<date>-<time>_unlock\` with `phase1\manifest_*.json` + 3 `.bin` baseline backups, `phase2a\...`, `stock_check_unlock.json`, `fastboot\fastboot_device_info.txt`, `fastboot\vbmeta_flash.json`, `fastboot\vbmeta_images\*_flags3.img`, `fastboot\misc_erase.json`, `postboot.json`, `summary.json`
+  - `runs\<serial>_<date>-<time>_fixrecovery\` with the same fastboot logs + `postboot.json`/`summary.json`
   - `state\module_cred_addrs.json`
 
 **Quest 2 users: keep the `phase1\manifest_*.json` and its `.bin` files** - `--restore` needs them.
@@ -74,7 +78,7 @@ QuestUnlocker.exe --check              # offline self-test of both engines (no h
 - `eureka` / Quest 3 -> **Quest 3 engine** (which then applies its own preflight: model, codename, display, accepted build, slot, OTA/snapshot/GPT checks, `/system` SHA-256, boot/vbmeta integrity).
 - Anything else -> error listing detected values, exit code 2, nothing changed.
 
-If no adb device is present, the tool checks fastboot devices: `--status` prints fastboot info; an interrupted Quest 3 flash with saved state (or `--resume-fastboot`) resumes the Quest 3 fastboot flash; a Quest 2 in fastboot is told to boot to Android.
+If no adb device is present, the tool checks fastboot devices: `--status` prints fastboot info; an interrupted Quest 3 flash with saved state (or `--resume-fastboot`) resumes the Quest 3 fastboot flash; a Quest 2 in fastboot is told to boot to Android (or use `--fix-recovery` if it is stuck in recovery). With `--fix-recovery`, a device in adb `recovery` state is accepted directly (the tool runs `adb reboot bootloader`, verifies it is a Quest 2 in fastboot, then repairs it).
 
 ## Quest 2 engine details (Keymaster TA -> RPMB `OVR0`)
 
@@ -82,9 +86,13 @@ If no adb device is present, the tool checks fastboot devices: `--status` prints
 2. **Temporary root + stock partition check + stealth LKM**: stages `k3_root_success` (uinput race -> root daemon TCP 4455, up to 6 attempts); through the root daemon hashes active-slot `boot` (83,886,080 B), `vbmeta`, `vbmeta_system`, `vbmeta_vendor` (4,096 B each) and requires each to match the pinned SHA-256 from the build `52371960023100150` OTA payload (every OTA op hash verified; bundled `keymaster.img` is byte-identical to the OTA's `keymaster` partition). Any mismatch aborts before any RPMB write. Then loads the hidden `k3rw.ko` `op=100` LKM for the exact kernel, restores SELinux `Enforcing`, disarms the 21 s guard, verifies `tainted_mask=0`.
 3. **Phase 1 (read-only baseline)**: mode=1 `QSEECom_send_cmd` only; `0x10B` importKey DER corruption -> TA R/W; temporarily patches 5 GOT qwords in TA RAM (`qsee_is_sw_fuse_blown` PLT + 4 shared-buffer stubs -> `mov w0, wzr; ret`) to bypass the per-boot SW-fuse-1 gate so native `0x202`/`0x203` work after normal Android boot; `0x202` reads `OVR0`, cross-checked byte-exact against independent UFS `SG_IO`; saves 3 byte-identical backups + manifest of **your own** baseline (no reference baseline bundled).
 4. **Phase 2A (single write)**: checks preconditions/GOT patch; derives `byte8 | 1` (`0x1C -> 0x1D`), stages exact 4096 bytes at handle ION `hbase+0x7000` with HLOS readback, issues **exactly one** authenticated `0x203` write inside `armed_write_window`; verifies 5x `0x202` + `SG_IO` + write counter `+1`; restores all 5 GOT slots in `finally`. No retry of a failed write.
-5. **Verify**: `adb reboot bootloader` -> `unlocked: yes`, `Device unlocked: true`, `Device critical unlocked: false` (and `Secure boot: true`, `Retail device: true` unchanged) -> `fastboot continue` (boots stock active-slot boot, no `misc` writes) -> Android boots -> checks `flash.locked=0`, `verifiedbootstate=orange`, `vbmeta.device_state` unlocked, Enforcing, `ce_available=true`, package list identical -> removes `/data/local/tmp` helpers.
+5. **Verify + unlocked-boot fix**: `adb reboot bootloader` -> `unlocked: yes`, `Device unlocked: true`, `Device critical unlocked: false` (and `Secure boot: true`, `Retail device: true` unchanged). Flashes `vbmeta_<slot>`, `vbmeta_system_<slot>`, `vbmeta_vendor_<slot>` with the bundled exact stock OTA images patched to `flags=3` (only byte 123: `0x00 -> 0x03`; verification + dm-verity disabled) and erases `misc` (stale recovery BCB) -> `fastboot continue` -> Android boots -> checks `flash.locked=0`, `verifiedbootstate=orange`, `vbmeta.device_state` unlocked-or-empty (`flags=3` makes it empty), Enforcing, `ce_available=true`, package list identical -> removes `/data/local/tmp` helpers. **No userdata/metadata wipe; `boot`/`system` untouched.**
 
-**Restore (`--restore MANIFEST`)**: validates manifest hashes and that `OVR0` serial `0x990` matches the connected headset; acquires temp root; re-hashes `boot`/`vbmeta*` and refuses unless they match the stock OTA hashes (a locked `0x1C` boot with vbmeta `flags=3` or custom boot would fail verified boot and mark the slot unbootable - nothing is written in that case); writes `0x1D -> 0x1C` with one `0x203`; reboots bootloader; checks `Device unlocked: false`/`Device critical unlocked: false`; `fastboot continue`; verifies `flash.locked=1`, `verifiedbootstate=green`, `vbmeta.device_state=locked`, Enforcing, decrypted storage, unchanged package list.
+**Recovery repair (`--fix-recovery`)**: for an already-unlocked Quest 2 stuck in Android recovery with "Can't load Android system. Your data may be corrupt..." (stock `prompt_and_wipe_data` BCB, typically an older unlock that did not flash vbmeta `flags=3`). Accepts the headset in adb `recovery` state or fastboot, reboots to bootloader if needed, verifies `unlocked: yes` and identity (`hollywood` fastboot id or an existing Quest 2 run for that serial; never touches a Quest 3), flashes the three active-slot vbmeta images with `flags=3`, erases `misc`, `fastboot continue`, waits for Android and verifies unlocked/orange, Enforcing, `ce_available=true` (`/data` intact) and package manager responds. No wipe.
+
+**Restore (`--restore MANIFEST`)**: validates manifest hashes and that `OVR0` serial `0x990` matches the connected headset. Because the unlock flow flashes vbmeta `flags=3`, restore first reboots to bootloader **while still unlocked**, reflashes the three active-slot stock vbmeta images (`flags=0`), boots Android again, then acquires temp root, re-hashes `boot`/`vbmeta*` and refuses unless they match the stock OTA flags=0 hashes (custom `boot` would fail locked verified boot; nothing is written in that case), writes `0x1D -> 0x1C` with one `0x203`, reboots bootloader, checks `Device unlocked: false`/`Device critical unlocked: false`, `fastboot continue`, and verifies `flash.locked=1`, `verifiedbootstate=green`, `vbmeta.device_state=locked`, Enforcing, decrypted storage, unchanged package list.
+
+The Quest 2 independent `SG_IO` RPMB reader (`work/rpmb_sg/devinfo_sg.py`) reads the region-0 partition table (entries at byte `0x50`, 16 B each) and locates the `BTMK` start LBA dynamically (accepts the known layouts at 512-byte LBA **12** and **780**; rejects ambiguous/multiple valid OVR0 blocks), so units with either RPMB layout unlock and cross-check correctly. Keymaster `0x202`/`0x203` always target `stor_id=0` sector 0, which maps to the start of BTMK regardless of its physical LBA.
 
 Pinned Quest 2 stock hashes (build `52371960023100150` OTA):
 
@@ -146,9 +154,9 @@ python build\unified\main.py --check
 
 ## Verification status
 
-- `QuestUnlocker.exe --check` passes in the built exe (and in source staging): unified engine trees, auto-detection classification (Quest 2/Quest 3 accepted, unknown/Quest Pro refused), bundled adb/fastboot smoke test, Quest 3 host-deps/asset audit, **Quest 3 engine self-test (6 groups)**, **Quest 2 engine self-test (10 groups: 52 asset hashes, stock partition pins, Keymaster command table/k3rw pins, ROP guards, OVR0 diff gates, 0x203 single-write window, gate accept/refuse matrix, mocked unlock/restore orchestration, stock partition verification)**.
+- `QuestUnlocker.exe --check` passes in the built exe (and in source staging): unified engine trees, auto-detection classification (Quest 2/Quest 3 accepted, unknown/Quest Pro refused), bundled adb/fastboot smoke test, Quest 3 host-deps/asset audit, **Quest 3 engine self-test (6 groups)**, **Quest 2 engine self-test (10 groups: 55 asset hashes, stock partition + vbmeta flags=3 image pins, PTBL BTMK lookup (LBA 12/780/ambiguous), Keymaster command table/k3rw pins, ROP guards, OVR0 diff gates, 0x203 single-write window, gate accept/refuse matrix, mocked unlock/fix-recovery/restore orchestration + Quest 3 refusal, stock partition verification)**.
 - Quest 3 engine is the upstream 1.0.2 code (live-tested on Quest 3 build `53145330037100520`; build `53145330044500520` assets verified offline, Temp-root requires pre-existing root).
-- Quest 2 engine chain was live-proven separately (read-only Phase 1 baseline + Phase 2A unlock write on a retail Quest 2 build `52371960023100150`); its `--restore` path is offline/static verified only. No Quest 2 or Quest 3 was attached while building this combined wrapper, so run one supervised unlock per headset model before wide public announcement.
+- Quest 2 engine chain was live-proven separately (read-only Phase 1 baseline + Phase 2A unlock write on a retail Quest 2 build `52371960023100150`); the vbmeta `flags=3` unlocked-boot fix is the live-proven Quest 2 recipe (boots unlocked Android with `/data` intact, SELinux Enforcing, stock boot/system untouched). The `--fix-recovery` and `--restore` paths are offline/static verified only. No Quest 2 or Quest 3 was attached while building this combined wrapper, so run one supervised unlock per headset model before wide public announcement.
 
 ## Credits
 hi lol - land
