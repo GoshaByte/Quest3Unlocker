@@ -181,3 +181,5 @@ Full hashes live in [`src/assets/images/manifest.json`](src/assets/images/manife
 - **Original project**: [**GoshaByte/Quest3Unlocker**](https://github.com/GoshaByte/Quest3Unlocker) — original code and assets are (c) **GoshaByte** (no separate license file is included upstream).
 - **1.0.2 hardening & Linux support**: [**meewene/Quest3Unlocker**](https://github.com/meewene/Quest3Unlocker) - the 1.0.2 release source was built from this hardened fork by **meewene**.
 - **Third-party components**: Unmodified third-party binaries, runtime libraries, and optional Linux setup downloads remain under their own upstream licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+hi lol - land
