@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "2.1.1"
+VERSION = "2.2.0"
 
 Q3_BUILDS = ("53145330037100520", "53145330044500520")
 Q3_MODEL = "Quest 3"
