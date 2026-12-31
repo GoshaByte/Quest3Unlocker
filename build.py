@@ -195,6 +195,7 @@ def build(unified):
         "--collect-all", "unicorn",
         "--collect-all", "lief",
         "--collect-all", "cryptography",
+        "--collect-all", "lz4",
         "--collect-submodules", "elftools",
         "--hidden-import", "unicorn.arm64_const",
         "--exclude-module", "tkinter",

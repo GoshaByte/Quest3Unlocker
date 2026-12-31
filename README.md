@@ -4,12 +4,12 @@
 
 Add nox.games on Discord for any Inquiries.
 
-This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.2.0** - one Windows executable that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
+This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.3.0** - one Windows executable that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
 
 | Headset | Codename | Supported firmware | Engine | What it does |
 | --- | --- | --- | --- | --- |
 | **Meta Quest 2** | `hollywood` | build **`52371960023100150`** (`UP1A.231005.007.A1`, kernel `4.19.325-cip132-st16-g78e749c3966f`), **128GB + 256GB** models | Quest 2 engine | Keymaster64 TA `0x10B` DER chain + single authenticated `0x203` write **critically unlocks** (sets unlock + critical bits: byte8 `0x1C -> 0x1F` 128GB, `0x14 -> 0x17` 256GB; already normally-unlocked `0x1D`/`0x15` upgraded to critical without wipe). Flashes active-slot `vbmeta`/`vbmeta_system`/`vbmeta_vendor` with **`flags=3`** (AVB verification + dm-verity disabled; stock OTA images, byte 123 changed), clears the `misc` BCB, and on first-time unlock wipes `metadata`/`userdata`/`vision` (factory reset; old locked-state keys cannot decrypt while unlocked). **`boot`/`system` untouched.** `--fix-recovery` repairs a stuck recovery boot (`--wipe-data` to also factory-reset); `--restore` reflashes stock vbmeta and returns to your own locked baseline. |
-| **Meta Quest 3** | `eureka` | builds **`53145330037100520`** (tested on hardware) / **`53145330044500520`** (assets verified offline; requires pre-existing root), display `UP1A.231005.007.A1` | Quest 3 engine (v1.0.2) | Tiramisu temporary root -> keymaster64 ROP unlock `0x1c -> 0x1f` -> 4-block `/system` patch -> flash patched `boot` + `vbmeta` (disable verity/verification) -> first-time unlock wipes `metadata`/`userdata`/`vision`. |
+| **Meta Quest 3** | `eureka` | **27 builds** from **`52433670017700520`** to **`53145330044500520`** (all display `UP1A.231005.007.A1`, Android 14; identical keymaster/TZ LOAD code) | Quest 3 engine | Tiramisu temp root (`53145330037100520`) or **Cranberry** CVE-2026-98276 runtime root on Windows (`53145330044500520`; by Jamman101213) or existing root -> keymaster64 ROP unlock `0x1c -> 0x1d -> 0x1f` -> 4-block `/system` patch -> flash patched `boot` + `vbmeta` (disable verity/verification); per-build vbmeta/syspatch data bundled, runtime boot-image patching for builds without a bundled boot image; first-time unlock wipes `metadata`/`userdata`/`vision`. |
 
 Any other model, codename or firmware (Quest Pro, Quest 3S, wrong build, modded boot/vbmeta for the Quest 2 flow, etc.) is **rejected before anything is changed**.
 
@@ -58,7 +58,7 @@ QuestUnlocker.exe --check              # offline self-test of both engines (no h
 | `--wait N` | Seconds to wait for an authorized adb/fastboot device (default 90). |
 | `--resume-fastboot` | Quest 3 only: resume flashing `boot`/`vbmeta` from bootloader fastboot after an interrupted run. |
 | `--wipe` | Quest 3 only, with `--resume-fastboot`: wipe `metadata`/`userdata`/`vision` (required after an unfinished first-time unlock). |
-| `--build ID` | Quest 3 only, with `--resume-fastboot`: explicit build id (`53145330037100520` or `53145330044500520`) when no saved state exists. |
+| `--build ID` | Quest 3 only, with `--resume-fastboot`: explicit build id (any of the 27 registered builds, e.g. `52433670017700520` .. `53145330044500520`) when no saved state exists. |
 | `--data-dir DIR` | Override data dir for unified logs and Quest 2 backups/manifests (see below). |
 | `--setup`, `--from-source` | Linux only: install Quest 3 host deps / build from source. On Windows these are not needed. |
 | `--version` | Print version. |
@@ -110,13 +110,13 @@ Pinned Quest 2 stock hashes (build `52371960023100150` OTA):
 | `vbmeta_system` | 4,096 B | `c15af59f061b7f97d57aa675b42ae505fb0c31fa994f3a31031c7cf890ab45ab` |
 | `vbmeta_vendor` | 4,096 B | `ef60bc7dfb42603cdb7963b4d2718ae1cda203fd59906736256dfb899c2a16ac` |
 
-## Quest 3 engine details (v1.0.2)
+## Quest 3 engine details (v1.0.2 + 27-build support + Cranberry root)
 
-1. Preflight: model `Quest 3`, codename `eureka`, display `UP1A.231005.007.A1`, build in `53145330037100520` / `53145330044500520`, active slot, OTA/Virtual A/B snapshot state, GPT slot attrs, stock `/system` SHA-256, boot/vbmeta integrity.
-2. Temporary root: bundled Tiramisu (build `53145330037100520`) or reuse existing root (`uid=0`/`su`).
+1. Preflight: model `Quest 3`, codename `eureka`, display `UP1A.231005.007.A1`, build in the 27-build registry `src/assets/q3_builds.json` (52433670017700520 .. 53145330044500520), active slot, OTA/Virtual A/B snapshot state, GPT slot attrs, stock `/system` SHA-256, boot/vbmeta integrity.
+2. Root: bundled **Tiramisu** temp root on `53145330037100520`; bundled **Cranberry** (CVE-2026-98276, runtime-only, Windows) on `53145330044500520`; otherwise reuse existing root (`uid=0`/`su`). Cranberry credit: **Jamman101213** (Cranberry-Quest-3-Root).
 3. Bootloader + critical unlock: `cc_passthrough` + keymaster64 ROP sets RPMB `OVR0` `0x1c -> 0x1d -> 0x1f`, double-checked with EL1 `rpmb_dump`, auto-revert on mismatch.
 4. `/system` boot fix: patches 4 verified 4 KB blocks (FBE keyring stub in `/system/bin/init` + `build.prop` debug/permissive flags) with full-partition SHA-256 checks before/after.
-5. Fastboot: `rb_bl` reboot, verifies `unlocked: yes`/`current-slot`, erases `misc`, flashes `vbmeta_<slot>` (verity+verification disabled), `vbmeta_system_<slot>`, patched `boot_<slot>`; on first-time locked->unlocked transition wipes `metadata`, `userdata`, `vision`.
+5. Fastboot: `rb_bl` reboot, verifies `unlocked: yes`/`current-slot`, erases `misc`, flashes `vbmeta_<slot>` (verity+verification disabled), `vbmeta_system_<slot>`, patched `boot_<slot>` (bundled xz-compressed patched image, decompressed + SHA-256 verified for the original two builds; for the other registered builds the current `boot_<slot>` is read through root, verified/patched on the host with the same init/prop.default/cmdline changes, and cached before flashing); on first-time locked->unlocked transition wipes `metadata`, `userdata`, `vision`.
 6. Verifies final boot state (root, slot, build, unlocked/orange, SELinux Permissive, `enforcing=0`, mounts, package availability) and cleans up. Supports interrupted-flash resume via `--resume-fastboot`.
 
 See the Quest 3 engine README inside `sources/Quest3Unlocker-source.zip` for full Quest 3 details (Linux setup, troubleshooting, credits).
@@ -130,7 +130,7 @@ GoshaByte/Quest3Unlocker/
   requirements-build.txt
   build.py                       extracts both engine zips, applies integration patches, runs PyInstaller
   sources/
-    Quest3Unlocker-source.zip    snapshot of GoshaByte/Quest3Unlocker v1.0.2 (commit 46e87d6)
+    Quest3Unlocker-source.zip    Quest3Unlocker v1.0.2 (commit 46e87d6) + 27-build support and Cranberry root integration
     Quest2Unlocker-source.zip    Quest2Unlocker source snapshot (engine + assets)
   src/
     main.py                      unified CLI: auto-detect, confirm, dispatch to Q3/Q2 engine, status, restore
@@ -142,7 +142,7 @@ GoshaByte/Quest3Unlocker/
 
 The two engines are kept as separate source zips (matching their upstream repos):
 
-- **Quest 3**: `sources/Quest3Unlocker-source.zip` is an exact `git archive` of `GoshaByte/Quest3Unlocker` v1.0.2 (`46e87d6`, built from the `meewene` fork's hardening + Linux support). Its original unpacked tree also remains browsable in this repository's git history (tag `1.0.2`).
+- **Quest 3**: `sources/Quest3Unlocker-source.zip` is based on `GoshaByte/Quest3Unlocker` v1.0.2 (`46e87d6`, built from the `meewene` fork's hardening + Linux support) with 27-build support (per-build OTA vbmeta/syspatch data + runtime boot patching) and Cranberry root integration for build `53145330044500520` by **Jamman101213**. Its original unpacked tree remains browsable in this repository's git history (tag `1.0.2`).
 - **Quest 2**: `sources/Quest2Unlocker-source.zip` contains the complete Quest2Unlocker source (keymaster chain modules, prebuilt ARM64 helpers, stock hashes, selftest).
 
 `build.py` extracts both zips into `build/unified/{quest3,quest2}`, renames the Q3/Q2 `main.py`/`selftest.py` modules to avoid collisions (`q3_cli.py`, `q3_selftest.py`, `q2_selftest.py`), patches `resource_root()` in both cores to use `Q3_RES`/`Q2_RES` env dirs (and `_MEIPASS/quest3|quest2` when frozen), copies the unified wrapper, and builds `dist/QuestUnlocker.exe` with PyInstaller (onefile, console). Engine `.py` files are bundled as data and imported at runtime; all stdlib modules they use are collected explicitly.
@@ -162,7 +162,7 @@ python build\unified\main.py --check
 ## Verification status
 
 - `QuestUnlocker.exe --check` passes in the built exe (and in source staging): unified engine trees, auto-detection classification (Quest 2/Quest 3 accepted, unknown/Quest Pro refused), bundled adb/fastboot smoke test, Quest 3 host-deps/asset audit, **Quest 3 engine self-test (6 groups)**, **Quest 2 engine self-test (11 groups: 55 asset hashes, stock partition + vbmeta flags=3 image pins, PTBL BTMK lookup (LBA 12/780/ambiguous), Keymaster command table/k3rw pins, ROP guards, OVR0 diff gates + 128GB/256GB + critical-upgrade targets, 0x203 single-write window, gate accept/refuse matrix, mocked unlock/critical-upgrade/fix-recovery(+wipe)/restore orchestration + Quest 3 refusal, stock/flags3 upgrade partition verification + fastboot critical-state checks)**.
-- Quest 3 engine is the upstream 1.0.2 code (live-tested on Quest 3 build `53145330037100520`; build `53145330044500520` assets verified offline, Temp-root requires pre-existing root).
+- Quest 3 engine: upstream 1.0.2 code plus Cranberry root integration for build `53145330044500520` (Windows) and 27-build support (OTA comparison showed identical keymaster/TZ code across those builds, while boot/vbmeta/system are build-specific; per-build vbmeta + syspatch data bundled and host-side runtime boot patching added). Cranberry is runtime-only and was verified upstream on `53145330044500520`; the extra 25 builds' runtime boot-patch/syspatch data is verified offline/static in this build. `q3boot` was verified against the stock boot images from all 27 builds' OTAs (stock SHA-256, 5-byte ramdisk patch, `inspect_boot_image` markers), and the 27 builds' 4-block `/system` deltas match each build's OTA stock system hash.
 - Quest 2 engine chain was live-proven separately (read-only Phase 1 baseline + Phase 2A unlock write on a retail Quest 2 build `52371960023100150`); the vbmeta `flags=3` boot fix follows the live-proven Quest 2 recipe, and the 256GB (`0x14 -> 0x17`) + critical-unlock (`| 0x03`) support comes from PR #17 by **URFAVF3MBOY**. Field testing showed old locked-state userdata cannot be decrypted after a first-time unlock, so first-time unlock factory-resets `metadata`/`userdata`/`vision` like Quest 3 and `--fix-recovery --wipe-data` handles headsets unlocked by older versions. The wipe-based, 256GB and critical-upgrade paths are offline/mock verified only in this build. No Quest 2 or Quest 3 is attached while building this combined wrapper, so run one supervised unlock per headset model before wide public announcement.
 
 ## Credits
@@ -172,4 +172,5 @@ hi lol - land
 - **meewene** - Quest3Unlocker 1.0.2 hardening, build-id keyed assets, Linux support, boot/recovery fixes (source mirrored in `sources/Quest3Unlocker-source.zip`).
 - **Land64** - contributor, original Quest2Unlocker project.
 - **URFAVF3MBOY** - PR #17: 256GB Quest 2 support (factory byte8 `0x14` -> `0x17`), critical unlock (unlock + critical bits in one RPMB write), critical-upgrade path, and dynamic PTBL/byte8 handling. Thank you!
+- **Jamman101213** - [Cranberry-Quest-3-Root](https://github.com/Jamman101213/Cranberry-Quest-3-Root): CVE-2026-98276 runtime-only root + HorizonX Magisk payload for Quest 3 build `53145330044500520` (and Quest 3S port), bundled under the Quest 3 engine's `assets/cranberry/`. Thank you!
 - Upstream third-party projects listed in `THIRD_PARTY_NOTICES.md`.

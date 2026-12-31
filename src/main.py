@@ -180,8 +180,12 @@ def _status_q3(props, log):
     vbs = g("ro.boot.verifiedbootstate")
     state = "locked" if (locked == "1" or vbs == "green") else ("unlocked" if (locked == "0" and vbs == "orange") else "unknown")
     log("    SUPPORTED Quest 3 on build %s. Current state: %s." % (build, state))
-    if build == "53145330044500520":
-        log("    [note] Build 53145330044500520 requires pre-existing root (Tiramisu auto-root is wired for 53145330037100520).")
+    if build == "53145330037100520":
+        log("    [note] Build 53145330037100520 uses bundled Tiramisu temporary root when root is not already present.")
+    elif build == "53145330044500520":
+        log("    [note] Build 53145330044500520 uses bundled Cranberry runtime root on Windows; on Linux it needs pre-existing root.")
+    else:
+        log("    [note] This build has no bundled automatic root; pre-existing root (uid=0/su) is required.")
     if state == "locked":
         log("    [note] First-time unlock erases metadata/userdata/vision (factory reset); back up first.")
     return 0
@@ -429,7 +433,7 @@ def _confirm_action(kind, props, args, log):
         if first:
             print("WARNING: First-time unlocking ERASES ALL USER DATA AND APPS on the headset")
             print("         (already-unlocked headsets are not wiped). Back up anything important first.")
-        print("Only for Meta Quest 3 on build 53145330037100520 or 53145330044500520.")
+        print("Only for Meta Quest 3 on the 27 supported builds (52433670017700520 .. 53145330044500520).")
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     else:
         if getattr(args, "fix_recovery", False):

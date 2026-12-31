@@ -14,10 +14,14 @@ def run_check(res, log=print):
     engines = common.prepare_engines(res)
     q3 = engines["quest3"]
     q2 = engines["quest2"]
-    for rel in ("unlock_core.py", "q3_cli.py", "q3_selftest.py", "rop_unlock.py", "linux_env.py",
-                "tw/bootchain_5314/keymaster_b.img", "assets/syspatch.json",
+    for rel in ("unlock_core.py", "q3_cli.py", "q3_selftest.py", "q3boot.py", "rop_unlock.py", "linux_env.py",
+                "tw/bootchain_5314/keymaster_b.img", "assets/syspatch.json", "assets/q3_builds.json",
                 "assets/images/manifest.json", "assets/bin/adb.exe",
-                "assets/tiramisu/libtiramisu.so", "assets/device/cc_passthrough"):
+                "assets/tiramisu/libtiramisu.so", "assets/device/cc_passthrough",
+                "assets/cranberry/host/cranberry_oneclick.ps1",
+                "assets/cranberry/out/wq7x_run",
+                "assets/cranberry/payload/HorizonX-Magisk.apk",
+                "assets/cranberry/payload/filterprobe2"):
         p = os.path.join(q3, *rel.split("/"))
         _require(os.path.exists(p), "missing Quest 3 engine file: " + rel)
     for rel in ("q2core.py", "q2_selftest.py", "work/lkm/k3rw.ko", "work/ota_2310/keymaster.img",
@@ -71,7 +75,7 @@ def run_check(res, log=print):
     import linux_env
     import unlock_core
     py = linux_env.check_python_deps(q3)
-    _require(py.get("unicorn_ok") and py.get("lief_ok"), "Quest 3 Python deps unavailable in this build: %r" % (py,))
+    _require(py.get("unicorn_ok") and py.get("lief_ok") and py.get("lz4_ok"), "Quest 3 Python deps unavailable in this build: %r" % (py,))
     missing = linux_env.check_bundled_assets(q3)
     _require(not missing, "Quest 3 bundled assets missing: %r" % (missing[:6],))
     q3_data = unlock_core.app_data_dir(create=False)
@@ -81,7 +85,7 @@ def run_check(res, log=print):
              "Quest 3 engine did not resolve bundled adb: %r" % (adb3,))
     _require(fb3 and os.path.isfile(fb3) and os.path.normcase(fb3).startswith(os.path.normcase(q3)),
              "Quest 3 engine did not resolve bundled fastboot: %r" % (fb3,))
-    log("[ok] Quest 3 host deps + bundled asset audit (unicorn, lief, adb, fastboot)")
+    log("[ok] Quest 3 host deps + bundled asset audit (unicorn, lief, lz4, adb, fastboot)")
 
     # Quest 3 engine offline self-test (assets, syspatch, ROP chain builders)
     import q3_selftest
