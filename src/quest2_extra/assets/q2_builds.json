@@ -1,0 +1,21 @@
+{
+ "format": "q2-builds-v1",
+ "builds": {
+  "52371960023100150": {
+   "display_id": "UP1A.231005.007.A1",
+   "kernel": "4.19.325-cip132-st16-g78e749c3966f",
+   "vermagic": "4.19.325-cip132-st16-g78e749c3966f SMP preempt mod_unload modversions aarch64",
+   "stock_hashes": "assets/stock_hashes.json",
+   "k3rw": "work/lkm/k3rw.ko",
+   "root_mode": false
+  },
+  "52242990024200150": {
+   "display_id": "UP1A.231005.007.A1",
+   "kernel": "4.19.325-cip128-st12-g49638c7a8637",
+   "vermagic": "4.19.325-cip128-st12-g49638c7a8637 SMP preempt mod_unload modversions aarch64",
+   "stock_hashes": "assets/stock_hashes_52242990024200150.json",
+   "k3rw": "assets/k3rw_52242990024200150.ko",
+   "root_mode": true
+  }
+ }
+}

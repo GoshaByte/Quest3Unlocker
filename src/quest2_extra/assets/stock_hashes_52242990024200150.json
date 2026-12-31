@@ -1,0 +1,62 @@
+{
+ "format": "q2-stock-hashes-v1",
+ "build": "52242990024200150",
+ "display_id": "UP1A.231005.007.A1",
+ "kernel": "4.19.325-cip128-st12-g49638c7a8637",
+ "ota_source": "device dump (stock locked green build 52242990024200150)",
+ "keymaster_sha256": "d47a59f743fa622f2f7a3733574c7b335d18661a6dbb3ea811b7abce1661533f",
+ "partitions": {
+  "boot": {
+   "size": 83886080,
+   "slice_bytes": 83886080,
+   "sha256": "eebcbbefe5a165169878d994a3ecbd855fd00f8806dda3409744a64e59bdcb6c"
+  },
+  "vbmeta": {
+   "size": 4096,
+   "slice_bytes": 4096,
+   "sha256": "7492035984ef9030b5a20b580b0c1c23442ae22bbcdcb4f795c23b365d654cc8",
+   "flags": 0,
+   "rollback_index": 1780444800
+  },
+  "vbmeta_system": {
+   "size": 4096,
+   "slice_bytes": 4096,
+   "sha256": "c691bd57850a4501484b8ebae95ea6fa3bf22c1d2ab0a0e3e023e414f4c46069",
+   "flags": 0,
+   "rollback_index": 1780444800
+  },
+  "vbmeta_vendor": {
+   "size": 4096,
+   "slice_bytes": 4096,
+   "sha256": "400112feabb58eb940abe33cd2de038b7aaf91963f7760c3d5d54af69de0c682",
+   "flags": 0,
+   "rollback_index": 1780444800
+  }
+ },
+ "vbmeta_images": {
+  "vbmeta": {
+   "file": "assets/vbmeta_52242990024200150/vbmeta.img",
+   "size": 4096,
+   "stock_sha256": "7492035984ef9030b5a20b580b0c1c23442ae22bbcdcb4f795c23b365d654cc8",
+   "flags3_sha256": "c1c6e181317597cf62837e8279d58aa3ab735ea532b58ec9463ae9fb1ac9d6a2",
+   "flags": 3,
+   "flags3_diff_offsets": [123]
+  },
+  "vbmeta_system": {
+   "file": "assets/vbmeta_52242990024200150/vbmeta_system.img",
+   "size": 4096,
+   "stock_sha256": "c691bd57850a4501484b8ebae95ea6fa3bf22c1d2ab0a0e3e023e414f4c46069",
+   "flags3_sha256": "46c7157c57b2f3b2fb514ab2a5297755a577e486a56a617b246609485470abdf",
+   "flags": 3,
+   "flags3_diff_offsets": [123]
+  },
+  "vbmeta_vendor": {
+   "file": "assets/vbmeta_52242990024200150/vbmeta_vendor.img",
+   "size": 4096,
+   "stock_sha256": "400112feabb58eb940abe33cd2de038b7aaf91963f7760c3d5d54af69de0c682",
+   "flags3_sha256": "3235938838ea6d017c01bb74e03127755fae69eeb72bcd6e7b27be8ee5ad00a9",
+   "flags": 3,
+   "flags3_diff_offsets": [123]
+  }
+ }
+}
