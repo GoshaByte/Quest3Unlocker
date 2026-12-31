@@ -21,7 +21,8 @@ def run_check(res, log=print):
                 "assets/cranberry/host/cranberry_oneclick.ps1",
                 "assets/cranberry/out/wq7x_run",
                 "assets/cranberry/payload/HorizonX-Magisk.apk",
-                "assets/cranberry/payload/filterprobe2"):
+                "assets/cranberry/payload/filterprobe2",
+                "assets/preload/preload", "assets/preload/ionstack.conf"):
         p = os.path.join(q3, *rel.split("/"))
         _require(os.path.exists(p), "missing Quest 3 engine file: " + rel)
     for rel in ("q2core.py", "q2_selftest.py", "work/lkm/k3rw.ko", "work/ota_2310/keymaster.img",

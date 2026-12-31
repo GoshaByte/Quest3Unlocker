@@ -184,6 +184,8 @@ def _status_q3(props, log):
         log("    [note] Build 53145330037100520 uses bundled Tiramisu temporary root when root is not already present.")
     elif build == "53145330044500520":
         log("    [note] Build 53145330044500520 uses bundled Cranberry runtime root on Windows; on Linux it needs pre-existing root.")
+    elif build == "52345320035400520":
+        log("    [note] Build 52345320035400520 uses the bundled preload/IonStack temporary root when root is not already present.")
     else:
         log("    [note] This build has no bundled automatic root; pre-existing root (uid=0/su) is required.")
     if state == "locked":
@@ -421,7 +423,7 @@ def _confirm_action(kind, props, args, log):
         locked = (props.get("ro.boot.flash.locked") or "").strip()
         vbs = (props.get("ro.boot.verifiedbootstate") or "").strip()
         first = bool(props) and (locked != "0" or vbs != "orange")
-        print("  1. deploy Tiramisu temporary root (or reuse existing root) on the connected Quest 3")
+        print("  1. deploy root (Tiramisu / Cranberry / preload-IonStack, or reuse existing root) on the connected Quest 3")
         print("  2. unlock the bootloader + critical unlock (RPMB OVR0 0x1c -> 0x1f via keymaster64 ROP)")
         print("  3. patch 4 blocks of the active /system partition (root + FBE boot fix)")
         print("  4. flash patched boot + vbmeta with verity/verification disabled for the active slot")
@@ -433,7 +435,7 @@ def _confirm_action(kind, props, args, log):
         if first:
             print("WARNING: First-time unlocking ERASES ALL USER DATA AND APPS on the headset")
             print("         (already-unlocked headsets are not wiped). Back up anything important first.")
-        print("Only for Meta Quest 3 on the 27 supported builds (52433670017700520 .. 53145330044500520).")
+        print("Only for Meta Quest 3 on the %d supported builds (including 52345320035400520)." % len(common.Q3_BUILDS))
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     else:
         if getattr(args, "fix_recovery", False):
