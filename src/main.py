@@ -345,9 +345,9 @@ def _resolve_target(res, args, log):
             (props.get("uname_r") or "").strip()))
         if kind is None:
             raise common.QuestUnlockerError(
-                "Unsupported or unidentified device. QuestUnlocker supports Meta Quest 2 (hollywood, build %s) and "
+                "Unsupported or unidentified device. QuestUnlocker supports Meta Quest 2 (hollywood, builds %s) and "
                 "Meta Quest 3 (eureka, builds %s). Detected model=%r device=%r build=%r. Nothing was changed."
-                % (common.Q2_BUILD, " / ".join(common.Q3_BUILDS),
+                % (" / ".join(common.Q2_BUILDS), " / ".join(common.Q3_BUILDS),
                    (props.get("ro.product.model") or "").strip(),
                    (props.get("ro.product.device") or "").strip(),
                    (props.get("ro.build.version.incremental") or "").strip()))
@@ -449,7 +449,7 @@ def _confirm_action(kind, props, args, log):
                 print("  - NO userdata/metadata wipe; boot/system/devinfo untouched; requires an unlocked Quest 2")
                 print("    (if it still lands in recovery, re-run with --fix-recovery --wipe-data)")
             print()
-            print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
+            print("Only for Meta Quest 2 (hollywood) on build %s (kernel %s), or build %s (kernel %s)." % (common.Q2_BUILDS[0], "4.19.325-cip132-st16-g78e749c3966f", common.Q2_BUILDS[1], common.Q2_KERNEL))
         elif args.restore is not None:
             print("  - restore the RPMB OVR0 lock byte8 0x1D -> 0x1C from YOUR OWN Quest 2 baseline manifest")
             print("  - first reflash the three active-slot STOCK vbmeta images (flags=0) while still unlocked")
@@ -457,7 +457,7 @@ def _confirm_action(kind, props, args, log):
             print("  - verify locked state, boot Android via fastboot continue, verify locked/green")
             print("  - NO userdata wipe and NO boot/system change")
             print()
-            print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
+            print("Only for Meta Quest 2 (hollywood) on build %s (kernel %s), or build %s (kernel %s)." % (common.Q2_BUILDS[0], "4.19.325-cip132-st16-g78e749c3966f", common.Q2_BUILDS[1], common.Q2_KERNEL))
         else:
             locked = (props.get("ro.boot.flash.locked") or "").strip()
             unlocked_now = (locked == "0")
@@ -479,7 +479,7 @@ def _confirm_action(kind, props, args, log):
             print("  - WARNING: critical unlock lets fastboot write critical partitions; never flash unsigned")
             print("    xbl/abl/tz/keymaster images (hard-brick risk). Secure Boot stays enabled.")
             print()
-            print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
+            print("Only for Meta Quest 2 (hollywood) on build %s (kernel %s), or build %s (kernel %s)." % (common.Q2_BUILDS[0], "4.19.325-cip132-st16-g78e749c3966f", common.Q2_BUILDS[1], common.Q2_KERNEL))
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     print()
     try:

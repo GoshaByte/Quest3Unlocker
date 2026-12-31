@@ -29,7 +29,7 @@ Both engines bundle unmodified third-party binaries/data and use third-party lib
 | Qualcomm QSEECom / ION client libs (`libQSEEComAPI.so`, `libion.so`) | `src/work/km_channel/out/` | Proprietary Qualcomm blobs extracted from the headset / matching firmware |
 | Keymaster64 TA image (`keymaster.img`) | `src/work/ota_2310/` | Signed Qualcomm/Meta firmware image (used on PC for command-table verification) |
 | `clean_controlled_write.json` | `src/work/der_import_fuzz/` | DER request template derived from the Quest 2 Keymaster TA analysis |
-| Custom ARM64 binaries (`k3rw.ko`, `lkm_loader`, `k3mb_client`, `slide_bin`, `k3_root_success`, `km_cmd_server`, `rpmb_sg`) | `src/work/` | Built for Quest 2 `hollywood` kernel `4.19.325-cip132-st16-g78e749c3966f`; C sources included |
+| Custom ARM64 binaries (`k3rw.ko`, `lkm_loader`, `k3mb_client`, `slide_bin`, `k3_root_success`, `km_cmd_server`, `rpmb_sg`) | `src/work/` | Built for Quest 2 `hollywood` kernel `4.19.325-cip132-st16-g54e66a0d196d`; C sources included |
 | Python `cryptography` | runtime dependency (AES-ECB in `LiveKMPrims`) | https://cryptography.io - Apache-2.0 / BSD |
 | Python `pyelftools` (`elftools`) | runtime dependency (ELF symbol/table parsing) | https://github.com/eliben/pyelftools - Public Domain |
 

@@ -36,9 +36,13 @@ def run_check(res, log=print):
     q3_props = {"ro.product.model": "Quest 3", "ro.product.device": "eureka",
                 "ro.boot.hardware": "eureka", "ro.build.version.incremental": "53145330044500520"}
     q2_props = {"ro.product.model": "Quest 2", "ro.product.device": "hollywood",
-                "ro.boot.hardware": "hollywood", "ro.build.version.incremental": "52371960023100150"}
+                "ro.boot.hardware": "hollywood", "ro.build.version.incremental": "52371960030000150"}
     _require(common.classify_props(q3_props) == "quest3", "classify_props did not detect Quest 3")
     _require(common.classify_props(q2_props) == "quest2", "classify_props did not detect Quest 2")
+    for _qb in common.Q2_BUILDS:
+        _qp = dict(q2_props, **{"ro.build.version.incremental": _qb})
+        _require(common.classify_props(_qp) == "quest2",
+                 "classify_props did not detect Quest 2 build " + _qb)
     _require(common.classify_props({"ro.product.model": "Quest 3", "ro.product.device": "eureka",
                                     "ro.build.version.incremental": "53145330037100520"}) == "quest3",
              "classify_props Quest 3 by model/device fallback failed")
