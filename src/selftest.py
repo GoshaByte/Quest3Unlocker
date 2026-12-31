@@ -63,13 +63,13 @@ def run_check(res, log=print):
     # Bundled adb/fastboot presence & smoke test
     adb_exe = common.find_tool(res, "adb")
     fb_exe = common.find_tool(res, "fastboot")
-    _require(adb_exe and os.path.isfile(adb_exe), "bundled adb not found")
-    _require(fb_exe and os.path.isfile(fb_exe), "bundled fastboot not found")
+    _require(adb_exe and os.path.isfile(adb_exe), "adb not found")
+    _require(fb_exe and os.path.isfile(fb_exe), "fastboot not found")
     rc, out, err = common.run_process([adb_exe, "version"], timeout=15)
-    _require(rc == 0 and "Android Debug Bridge" in (out + err), "bundled adb failed smoke test")
+    _require(rc == 0 and "Android Debug Bridge" in (out + err), "adb failed smoke test")
     rc, out, err = common.run_process([fb_exe, "--version"], timeout=15)
-    _require(rc == 0 and "fastboot" in (out + err).lower(), "bundled fastboot failed smoke test")
-    log("[ok] bundled adb.exe + fastboot.exe smoke test")
+    _require(rc == 0 and "fastboot" in (out + err).lower(), "fastboot failed smoke test")
+    log("[ok] %s adb + fastboot smoke test" % ("bundled" if os.name == "nt" else "system"))
 
     # Quest 3 host-dependency + asset audit (works inside the frozen exe as well)
     import linux_env
@@ -81,10 +81,16 @@ def run_check(res, log=print):
     q3_data = unlock_core.app_data_dir(create=False)
     adb3 = linux_env.resolve_host_tool("adb", res_root=q3, data_dir=q3_data)
     fb3 = linux_env.resolve_host_tool("fastboot", res_root=q3, data_dir=q3_data)
-    _require(adb3 and os.path.isfile(adb3) and os.path.normcase(adb3).startswith(os.path.normcase(q3)),
-             "Quest 3 engine did not resolve bundled adb: %r" % (adb3,))
-    _require(fb3 and os.path.isfile(fb3) and os.path.normcase(fb3).startswith(os.path.normcase(q3)),
-             "Quest 3 engine did not resolve bundled fastboot: %r" % (fb3,))
+    if os.name == "nt":
+        _require(adb3 and os.path.isfile(adb3) and os.path.normcase(adb3).startswith(os.path.normcase(q3)),
+                 "Quest 3 engine did not resolve bundled adb: %r" % (adb3,))
+        _require(fb3 and os.path.isfile(fb3) and os.path.normcase(fb3).startswith(os.path.normcase(q3)),
+                 "Quest 3 engine did not resolve bundled fastboot: %r" % (fb3,))
+    else:
+        _require(adb3 and os.path.isfile(adb3) and os.access(adb3, os.X_OK),
+                 "Quest 3 engine did not resolve host adb: %r" % (adb3,))
+        _require(fb3 and os.path.isfile(fb3) and os.access(fb3, os.X_OK),
+                 "Quest 3 engine did not resolve host fastboot: %r" % (fb3,))
     log("[ok] Quest 3 host deps + bundled asset audit (unicorn, lief, lz4, adb, fastboot)")
 
     # Quest 3 engine offline self-test (assets, syspatch, ROP chain builders)

@@ -53,6 +53,9 @@ def prepare_engines(res):
 
 
 def default_data_dir():
+    if os.name != "nt":
+        base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        return os.path.join(base, "QuestUnlocker")
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return os.path.join(base, "QuestUnlocker")
 
@@ -168,7 +171,7 @@ def run_process(cmd, timeout=30.0, stdin_bytes=None):
 
 
 def find_tool(res, name):
-    """Locate bundled adb/fastboot (Windows exe copies live under each engine's assets/bin)."""
+    """Locate bundled adb/fastboot on Windows, or system adb/fastboot on Linux/macOS."""
     if os.name == "nt":
         for sub in ("quest3", "quest2"):
             p = os.path.join(res, sub, "assets", "bin", name + ".exe")

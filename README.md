@@ -27,14 +27,24 @@ Any other model, codename or firmware (Quest Pro, Quest 3S, wrong build, modded 
 
 ## Requirements
 
-- **Host**: Windows 10/11 x64 (self-contained `QuestUnlocker.exe`; no Python, ADB or NDK install needed). The Quest 3 engine also supports Linux via source (`quest3-unlocker.sh`-equivalent host setup via `--setup`).
+- **Host**: Windows 10/11 x64 (self-contained `QuestUnlocker.exe`; no Python, ADB or NDK install needed) **or Linux via source** for both Quest 2 and Quest 3. On Linux install the Python deps (`requirements-build.txt`, or at least `cryptography` + `pyelftools` for Quest 2 and `unicorn` + `lief` + `lz4` for Quest 3), system `adb` + `fastboot` on `PATH` (or `Q2_ADB` / `Q2_FASTBOOT` overrides), and USB udev rules (`--setup` installs them). The Quest 2 engine uses the system `adb`/`fastboot` on Linux; the bundled Windows `.exe` copies are ignored.
 - **Headset**: Developer Mode + USB Debugging enabled, booted to the home screen, unlocked, and the *Allow USB debugging?* prompt accepted.
-- USB data cable; one headset connected at a time (or pass `--serial`).
+- USB data cable; one headset connected at a time (or pass `--serial`). The Quest 2 flow turns Wi-Fi OFF, so wireless ADB disconnects — use USB, not `adb connect`.
 - Internet not required; Quest 2 flow turns the headset's Wi-Fi OFF for the session.
 
 ## Usage
 
 Double-click `QuestUnlocker.exe` (or run from a terminal). It waits for the headset, prints the detected model/build, asks for confirmation (`YES`), runs the matching engine, and verifies the result.
+
+```bash
+# Linux source mode (both Quest 2 and Quest 3; run from the repo root)
+python3 -m pip install -r requirements-build.txt   # or: pip install cryptography pyelftools unicorn lief lz4
+python3 build.py --stage-only
+python3 build/unified/main.py --setup               # optional: udev rules + host deps
+python3 build/unified/main.py --check               # offline self-test
+python3 build/unified/main.py --status              # read-only device/firmware report
+python3 build/unified/main.py                       # auto-detect Quest 2 or Quest 3 and unlock
+```
 
 ```powershell
 QuestUnlocker.exe                      # auto-detect Quest 2 or Quest 3 and unlock (Quest 2: unlock + critical unlock + boot fix/wipe; already-unlocked regular Quest 2 -> critical upgrade)
@@ -65,9 +75,9 @@ QuestUnlocker.exe --check              # offline self-test of both engines (no h
 
 ### Where logs and backups go
 
-- **Unified log**: `%LOCALAPPDATA%\QuestUnlocker\logs\questunlocker-<date>-<time>.log` (also receives all engine stdout/stderr).
+- **Unified log**: `%LOCALAPPDATA%\QuestUnlocker\logs\questunlocker-<date>-<time>.log` on Windows; `$XDG_DATA_HOME/QuestUnlocker/logs/` (default `~/.local/share/QuestUnlocker/logs/`) on Linux (also receives all engine stdout/stderr).
 - **Quest 3 data**: `%LOCALAPPDATA%\Quest3Unlocker\` (`logs\`, `work\`, `work\pending_flash.json`). Unchanged from Quest3Unlocker 1.0.2.
-- **Quest 2 data**: `%LOCALAPPDATA%\Quest2Unlocker\`
+- **Quest 2 data**: `%LOCALAPPDATA%\Quest2Unlocker\` on Windows; `$XDG_DATA_HOME/Quest2Unlocker/` (default `~/.local/share/Quest2Unlocker/`) on Linux
   - `logs\quest2unlocker-*.log`
   - `runs\<serial>_<date>-<time>_unlock\` with `phase1\manifest_*.json` + 3 `.bin` baseline backups, `phase2a\...`, `stock_check_unlock.json`, `fastboot\fastboot_device_info.txt`, `fastboot\vbmeta_flash.json`, `fastboot\vbmeta_images\*_flags3.img`, `fastboot\misc_erase.json`, `postboot.json`, `summary.json`
   - `runs\<serial>_<date>-<time>_fixrecovery\` with the same fastboot logs + `userdata_erase.json` (when `--wipe-data`) + `summary.json`

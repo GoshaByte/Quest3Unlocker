@@ -124,6 +124,95 @@ def stage():
         "        return os.path.join(sys._MEIPASS, \"quest2\")\n"
         "    return os.path.dirname(os.path.abspath(__file__))\n",
         "Q2 resource_root")
+    _patch_once(
+        os.path.join(q2, "q2core.py"),
+        "def default_data_dir():\n"
+        "    base = os.environ.get(\"LOCALAPPDATA\") or os.path.expanduser(\"~\")\n"
+        "    return os.path.join(base, \"Quest2Unlocker\")\n",
+        "def default_data_dir():\n"
+        "    if os.name == \"nt\":\n"
+        "        base = os.environ.get(\"LOCALAPPDATA\") or os.path.expanduser(\"~\")\n"
+        "        return os.path.join(base, \"Quest2Unlocker\")\n"
+        "    base = os.environ.get(\"XDG_DATA_HOME\") or os.path.join(os.path.expanduser(\"~\"), \".local\", \"share\")\n"
+        "    return os.path.join(base, \"Quest2Unlocker\")\n",
+        "Q2 default_data_dir")
+    _patch_once(
+        os.path.join(q2, "q2core.py"),
+        "    bin_dir = os.path.join(res, \"assets\", \"bin\")\n"
+        "    path = os.environ.get(\"PATH\", \"\")\n"
+        "    parts = path.split(os.pathsep)\n"
+        "    if bin_dir not in parts:\n"
+        "        os.environ[\"PATH\"] = bin_dir + os.pathsep + path\n",
+        "    if os.name == \"nt\":\n"
+        "        bin_dir = os.path.join(res, \"assets\", \"bin\")\n"
+        "        path = os.environ.get(\"PATH\", \"\")\n"
+        "        parts = path.split(os.pathsep)\n"
+        "        if bin_dir not in parts:\n"
+        "            os.environ[\"PATH\"] = bin_dir + os.pathsep + path\n"
+        "    else:\n"
+        "        for tool in (_adb_exe(res), _fb_exe(res)):\n"
+        "            d = os.path.dirname(tool) if os.path.isabs(tool) else \"\"\n"
+        "            if d and os.path.isdir(d):\n"
+        "                path = os.environ.get(\"PATH\", \"\")\n"
+        "                parts = path.split(os.pathsep)\n"
+        "                if d not in parts:\n"
+        "                    os.environ[\"PATH\"] = d + os.pathsep + path\n",
+        "Q2 setup_runtime PATH")
+    _patch_once(
+        os.path.join(q2, "q2core.py"),
+        "def _adb_exe(res):\n"
+        "    return os.path.join(res, \"assets\", \"bin\", \"adb.exe\")\n"
+        "\n"
+        "\n"
+        "def _fb_exe(res):\n"
+        "    return os.path.join(res, \"assets\", \"bin\", \"fastboot.exe\")\n",
+        "def _adb_exe(res):\n"
+        "    if os.name == \"nt\":\n"
+        "        return os.path.join(res, \"assets\", \"bin\", \"adb.exe\")\n"
+        "    return os.environ.get(\"Q2_ADB\") or shutil.which(\"adb\") or \"adb\"\n"
+        "\n"
+        "\n"
+        "def _fb_exe(res):\n"
+        "    if os.name == \"nt\":\n"
+        "        return os.path.join(res, \"assets\", \"bin\", \"fastboot.exe\")\n"
+        "    return os.environ.get(\"Q2_FASTBOOT\") or shutil.which(\"fastboot\") or \"fastboot\"\n",
+        "Q2 host adb/fastboot resolution")
+    _patch_once(
+        os.path.join(q2, "q2_selftest.py"),
+        "        # 3. Bundled adb/fastboot smoke test -----------------------------------------\n"
+        "        rc, out, err = q2core.run_process([os.path.join(res, \"assets\", \"bin\", \"adb.exe\"), \"version\"], timeout=15)\n"
+        "        _require(rc == 0 and \"Android Debug Bridge\" in (out + err), \"bundled adb.exe failed: %r %r\" % (out[:120], err[:120]))\n"
+        "        rc, out, err = q2core.run_process([os.path.join(res, \"assets\", \"bin\", \"fastboot.exe\"), \"--version\"], timeout=15)\n"
+        "        _require(rc == 0 and \"fastboot\" in (out + err).lower(), \"bundled fastboot.exe failed: %r %r\" % (out[:120], err[:120]))\n"
+        "        which_adb = shutil.which(\"adb\")\n"
+        "        _require(which_adb and os.path.normcase(os.path.abspath(which_adb)).endswith(\n"
+        "            os.path.normcase(os.path.join(\"assets\", \"bin\", \"adb.exe\"))),\n"
+        "            \"bundled adb.exe is not first on PATH: %r\" % (which_adb,))\n",
+        "        # 3. Bundled (Windows) / host (Linux) adb+fastboot smoke test ----------------\n"
+        "        if os.name == \"nt\":\n"
+        "            adb_bin = os.path.join(res, \"assets\", \"bin\", \"adb.exe\")\n"
+        "            fb_bin = os.path.join(res, \"assets\", \"bin\", \"fastboot.exe\")\n"
+        "        else:\n"
+        "            adb_bin = q2core._adb_exe(res)\n"
+        "            fb_bin = q2core._fb_exe(res)\n"
+        "        rc, out, err = q2core.run_process([adb_bin, \"version\"], timeout=15)\n"
+        "        _require(rc == 0 and \"Android Debug Bridge\" in (out + err), \"adb failed: %r %r\" % (out[:120], err[:120]))\n"
+        "        rc, out, err = q2core.run_process([fb_bin, \"--version\"], timeout=15)\n"
+        "        _require(rc == 0 and \"fastboot\" in (out + err).lower(), \"fastboot failed: %r %r\" % (out[:120], err[:120]))\n"
+        "        if os.name == \"nt\":\n"
+        "            which_adb = shutil.which(\"adb\")\n"
+        "            _require(which_adb and os.path.normcase(os.path.abspath(which_adb)).endswith(\n"
+        "                os.path.normcase(os.path.join(\"assets\", \"bin\", \"adb.exe\"))),\n"
+        "                \"bundled adb.exe is not first on PATH: %r\" % (which_adb,))\n",
+        "Q2 selftest host adb/fastboot")
+    _patch_once(
+        os.path.join(q2, "q2_selftest.py"),
+        "        log(\"[ok] bundled adb.exe/fastboot.exe run, bundled adb wins on PATH, cryptography AES backend works\")\n",
+        "        if os.name == \"nt\":\n"
+        "            log(\"[ok] bundled adb.exe/fastboot.exe run, bundled adb wins on PATH, cryptography AES backend works\")\n"
+        "        else:\n"
+        "            log(\"[ok] system adb/fastboot run (%s, %s), cryptography AES backend works\" % (adb_bin, fb_bin))\n",
+        "Q2 selftest smoke log")
 
     # ---------------- unified wrapper ----------------
     for fn in ("main.py", "common.py", "selftest.py"):
