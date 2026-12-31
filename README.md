@@ -2,6 +2,8 @@
 
 [![Repository](https://img.shields.io/badge/GitHub-GoshaByte%2FQuest3Unlocker-blue)](https://github.com/GoshaByte/Quest3Unlocker)
 
+Add nox.games on Discord for any Inquiries.
+
 This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.1.1** - one Windows executable that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
 
 | Headset | Codename | Supported firmware | Engine | What it does |
