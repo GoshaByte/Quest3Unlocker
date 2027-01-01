@@ -11,10 +11,19 @@ This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.5.0** 
 | **Meta Quest 2** | `hollywood` | builds **`52371960023100150`** (kernel `4.19.325-cip132-st16-g78e749c3966f`), **`52371960030000150`** (kernel `4.19.325-cip132-st16-g54e66a0d196d`), both `UP1A.231005.007.A1`, **64GB + 128GB + 256GB** models, **or** build **`52242990024200150`** (`UP1A.231005.007.A1`, kernel `4.19.325-cip128-st12-g49638c7a8637`) **when an existing root shell (`su` uid 0) is available** (root bootstrap uses `/proc/kallsyms`, skips the uinput temp-root stage, and loads its build-matched `k3rw_52242990024200150.ko`) | Quest 2 engine | Keymaster64 TA `0x10B` DER chain + single authenticated `0x203` write **critically unlocks** (sets unlock + critical bits: byte8 `0x1C -> 0x1F` 64GB/128GB, `0x14 -> 0x17` 256GB; already normally-unlocked `0x1D`/`0x15` upgraded to critical without wipe). Flashes active-slot `vbmeta`/`vbmeta_system`/`vbmeta_vendor` with **`flags=3`** (AVB verification + dm-verity disabled; stock OTA images, byte 123 changed), clears the `misc` BCB, and on first-time unlock wipes `metadata`/`userdata`/`vision` (factory reset; old locked-state keys cannot decrypt while unlocked). **`boot`/`system` untouched.** `--fix-recovery` repairs a stuck recovery boot (`--wipe-data` to also factory-reset); `--restore` reflashes stock vbmeta and returns to your own locked baseline. |
 | **Meta Quest 3** | `eureka` | **28 builds**: the 27 builds from **`52433670017700520`** to **`53145330044500520`** plus **`52345320035400520`** (all display `UP1A.231005.007.A1`, Android 14; verified keymaster/libqsee code identical) | Quest 3 engine | Tiramisu temp root (`53145330037100520`), **Cranberry** CVE-2026-98276 runtime root on Windows (`53145330044500520`; by Jamman101213), **preload/IonStack** temp root (`52345320035400520`), or existing root -> keymaster64 ROP unlock: blocked OVR0 byte `0x1c`/`0x14` -> `base|1` -> `base|3` (`0x1c -> 0x1d -> 0x1f`, or `0x14 -> 0x15 -> 0x17` on units whose locked baseline is `0x14`) -> 4-block `/system` patch -> flash patched `boot` + `vbmeta` (disable verity/verification); per-build vbmeta/syspatch data bundled, runtime boot-image patching for builds without a bundled boot image; first-time unlock wipes `metadata`/`userdata`/`vision`. |
 
-Any other model, codename or firmware (Quest Pro, Quest 3S, wrong build, modded boot/vbmeta for the Quest 2 flow, etc.) is **rejected before anything is changed**.
+**Meta Quest 3S (`panther`) build `4183210031400610`** is supported via the
+standalone critical-unlock engine in [`engines/panther/`](engines/panther/README.md):
+it writes only the RPMB `OVR0` state bits and `unlocked-reboot-count` via the
+keymaster64 ROP, with **no `boot`/`vbmeta`/`system` flashing**. It requires a
+per-boot root shell to run `cc_passthrough` + `rpmb_dump`, and auto-detects the
+adb device (or `--serial`).
+
+Any other model, codename or firmware (Quest Pro, other Quest 3S builds, wrong
+build, modded boot/vbmeta for the Quest 2 flow, etc.) is **rejected before
+anything is changed**.
 
 > [!CAUTION]
-> - This exploit is **ONLY** support on Quest 3 and Quest 2, all other headsets are unsupported.
+> - This exploit is **ONLY** supported on Quest 3, Quest 2, and Quest 3S (`panther` build `4183210031400610` via `engines/panther/`), all other headsets are unsupported.
 > - **Quest 3 first-time unlock ERASES ALL USER DATA AND APPS** (`metadata`, `userdata`, `vision` are wiped for the locked -> unlocked transition so Android can create fresh unlocked keys). Back up first. Already-unlocked Quest 3 headsets are not wiped.
 > - **Quest 2 unlock IS UNRELIABLE, run it on your Quest 2 at your own risk.**
 > - **Quest 2 first-time unlock ERASES ALL USER DATA AND APPS** (`metadata`, `userdata`, `vision` are wiped in fastboot after the RPMB unlock, same as Quest 3): the stock TEE binds existing `/data` keys to the locked green state, so old data cannot be decrypted while unlocked and the headset would otherwise loop into recovery ("Can't load Android system. Your data may be corrupt"). Already-unlocked headsets are not wiped (running the tool on a normally-unlocked Quest 2 upgrades it to critical unlock). `boot`/`system` are untouched.

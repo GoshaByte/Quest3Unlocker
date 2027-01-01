@@ -1,0 +1,78 @@
+# Quest 3S (`panther`) critical unlock engine
+
+Adds **Meta Quest 3S (`panther`)** support for Horizon OS build
+**`4183210031400610`** (`UP1A.231005.007.A1`, Android 14, kernel
+`5.10.252-ge3ce31dc3774`), without patching or flashing `boot`, `vbmeta`,
+`system`, `xbl`, `abl`, `tz`, or `hyp`.
+
+## Why panther needs different handling
+
+Upstream QuestUnlocker (`eureka`/`hollywood`) flashes patched `boot` and
+`vbmeta` after the RPMB write. On `panther` build `4183210031400610`, ABL's
+`EnforceBootCountLimit` (`0x443d0`) checks the `unlocked-reboot-count` field
+at RPMB `OVR0 +0x9f8`: if it is `1`, ABL auto-relocks and wipes userdata on
+the first reboot after unlock. A signed Meta unlock script (record `0x0B`)
+sets that field to `0` ("Unlimited"). Our engine sets the same field directly
+via the existing keymaster64 ROP, so **no boot/vbmeta/system modification is
+required** and the device boots orange with `fastboot getvar unlocked: yes`
+and `Device critical unlocked: true`.
+
+## Changes relative to upstream
+
+- **New `engines/panther/src/` engine:**
+  - `panther_bypass_unlock.py`: auto-detects the connected authorized adb
+    device (or `--serial` / `ANDROID_SERIAL`), verifies `ro.product.device ==
+    panther`, `ro.build.version.incremental == 4183210031400610`, locked/green
+    state, and stock `boot_a`/`vbmeta_a`/`system_a` hashes loaded from
+    `assets/q3_builds.json` (supports slot `_a` or `_b`). Starts
+    `cc_passthrough`, forwards TCP 39527, runs `do_stage0`, then
+    `perform_bypass_unlock`.
+  - `panther_relock.py`: restores the locked state and `unlocked-reboot-count
+    = 1` (verify stock partitions first; a factory wipe is normally needed
+    afterwards because `/data` FBE keys are bound to the unlocked state).
+  - `rop_unlock.py`:
+    - Generic OVR0 preflight: validates magic `OVR0`, record size `0xA28`,
+      and the exact allowed nonzero-byte subset in sector 0; requires
+      bit0/bit1 clear (locked) or set (critical unlocked) and count `1`/`0`.
+      No hardcoded serial, no hardcoded flags literal.
+    - **Bit-preserving writes:** `flags_pre | 0x01`, then `flags_pre | 0x03`
+      for unlock, and `flags_pre & ~0x03` for relock. This preserves bit3
+      (`Verity mode`, seen as locked baseline `0x601c` on some units) and any
+      other policy bits instead of clobbering them. Verified baselines:
+      `0x6014 -> 0x6015 -> 0x6017` and `0x601c -> 0x601d -> 0x601f`.
+    - Writes `unlocked-reboot-count (+0x9f8)` via BTMK sector 4 (`a0 =
+      4 * 0x200 = 0x800`; `SUB_WRITE_BTMK` takes a **byte offset**, not a
+      sector index), with read-only ROP + independent EL1 RPMB dump
+      cross-check and automatic revert on verification failure.
+  - `tw/`: keymaster64 ROP chain builder and stage-0 symbols (reused from the
+    upstream keymaster64 ROP technique, ported to panther's `keymaster_a` /
+    `tz_a`, which are code-identical to eureka 5314).
+
+## Prerequisites (per-boot)
+
+`panther` build `4183210031400610` requires a temporary root shell to run
+`cc_passthrough` and `rpmb_dump` as root. Verified on-device with BUFFTER /
+PryanikQuestROOT (`wq7x_kprobe` KASLR leak + `wq7x_run` CVE-2026-52910).
+Push `/data/local/tmp/{cc_passthrough,rpmb_dump}` before each run; root is
+per-boot and `/data/local/tmp` payloads persist across reboots.
+
+## Verification on physical hardware
+
+- `fastboot getvar unlocked: yes`, `Device unlocked: true`,
+  `Device critical unlocked: true`, `Verity mode: false` (or `true` on
+  `0x1c` baseline units), `ro.boot.flash.locked=0`,
+  `ro.boot.verifiedbootstate=orange`.
+- RPMB diff across the entire 2 MB dump: only byte `+0x08` (flags) and the
+  4 bytes at `+0x9f8` (reboot count) changed; all other bytes identical.
+- Stock `boot_a`, `vbmeta_a`, `system_a`, `abl`, `xbl`, `tz`, `hyp`, `devinfo`
+  untouched. Reversibility confirmed via `panther_relock.py`.
+
+## Limitations / safety
+
+- Build-locked to `4183210031400610` (keymaster64/TZ code identity is checked
+  at runtime by `do_stage0`). Other panther builds are rejected before any
+  write.
+- No Meta RSA-PSS unlock token is forged; no efuse/XBL Secure Boot bypass.
+- `enforcing` SELinux / root is not persistent; only the RPMB state is.
+- Only run on a headset you own; first unlock wipes `/data` (FBE keys bound
+  to locked state).
