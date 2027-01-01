@@ -184,6 +184,8 @@ def _status_q3(props, log):
         log("    [note] Build 53145330037100520 uses bundled Tiramisu temporary root when root is not already present.")
     elif build == "53145330044500520":
         log("    [note] Build 53145330044500520 uses bundled Cranberry runtime root on Windows; on Linux it needs pre-existing root.")
+    elif build == "52345320035400520":
+        log("    [note] Build 52345320035400520 uses the bundled preload/IonStack temporary root when root is not already present.")
     else:
         log("    [note] This build has no bundled automatic root; pre-existing root (uid=0/su) is required.")
     if state == "locked":
@@ -345,9 +347,9 @@ def _resolve_target(res, args, log):
             (props.get("uname_r") or "").strip()))
         if kind is None:
             raise common.QuestUnlockerError(
-                "Unsupported or unidentified device. QuestUnlocker supports Meta Quest 2 (hollywood, build %s) and "
+                "Unsupported or unidentified device. QuestUnlocker supports Meta Quest 2 (hollywood, builds %s) and "
                 "Meta Quest 3 (eureka, builds %s). Detected model=%r device=%r build=%r. Nothing was changed."
-                % (common.Q2_BUILD, " / ".join(common.Q3_BUILDS),
+                % (" / ".join(common.Q2_BUILDS), " / ".join(common.Q3_BUILDS),
                    (props.get("ro.product.model") or "").strip(),
                    (props.get("ro.product.device") or "").strip(),
                    (props.get("ro.build.version.incremental") or "").strip()))
@@ -409,6 +411,15 @@ def _resolve_target(res, args, log):
         "Mode + USB Debugging, unlock it to the home screen and accept the USB debugging prompt.")
 
 
+def _q2_target_text():
+    parts = []
+    for _b in common.Q2_BUILDS:
+        _k = common.Q2_KERNELS.get(_b, "")
+        _extra = ", existing root required" if _b in common.Q2_ROOT_ONLY else ""
+        parts.append("build %s (kernel %s%s)" % (_b, _k, _extra))
+    return "Meta Quest 2 (hollywood) on " + ", ".join(parts[:-1]) + ", or " + parts[-1]
+
+
 def _confirm_action(kind, props, args, log):
     if args.yes:
         log("[*] --yes: skipping confirmation.")
@@ -421,7 +432,7 @@ def _confirm_action(kind, props, args, log):
         locked = (props.get("ro.boot.flash.locked") or "").strip()
         vbs = (props.get("ro.boot.verifiedbootstate") or "").strip()
         first = bool(props) and (locked != "0" or vbs != "orange")
-        print("  1. deploy Tiramisu temporary root (or reuse existing root) on the connected Quest 3")
+        print("  1. deploy root (Tiramisu / Cranberry / preload-IonStack, or reuse existing root) on the connected Quest 3")
         print("  2. unlock the bootloader + critical unlock (RPMB OVR0 0x1c -> 0x1f via keymaster64 ROP)")
         print("  3. patch 4 blocks of the active /system partition (root + FBE boot fix)")
         print("  4. flash patched boot + vbmeta with verity/verification disabled for the active slot")
@@ -433,7 +444,7 @@ def _confirm_action(kind, props, args, log):
         if first:
             print("WARNING: First-time unlocking ERASES ALL USER DATA AND APPS on the headset")
             print("         (already-unlocked headsets are not wiped). Back up anything important first.")
-        print("Only for Meta Quest 3 on the 27 supported builds (52433670017700520 .. 53145330044500520).")
+        print("Only for Meta Quest 3 on the %d supported builds (including 52345320035400520)." % len(common.Q3_BUILDS))
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     else:
         if getattr(args, "fix_recovery", False):
@@ -449,7 +460,7 @@ def _confirm_action(kind, props, args, log):
                 print("  - NO userdata/metadata wipe; boot/system/devinfo untouched; requires an unlocked Quest 2")
                 print("    (if it still lands in recovery, re-run with --fix-recovery --wipe-data)")
             print()
-            print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
+            print("Only for %s." % _q2_target_text())
         elif args.restore is not None:
             print("  - restore the RPMB OVR0 lock byte8 0x1D -> 0x1C from YOUR OWN Quest 2 baseline manifest")
             print("  - first reflash the three active-slot STOCK vbmeta images (flags=0) while still unlocked")
@@ -457,11 +468,11 @@ def _confirm_action(kind, props, args, log):
             print("  - verify locked state, boot Android via fastboot continue, verify locked/green")
             print("  - NO userdata wipe and NO boot/system change")
             print()
-            print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
+            print("Only for %s." % _q2_target_text())
         else:
             locked = (props.get("ro.boot.flash.locked") or "").strip()
             unlocked_now = (locked == "0")
-            print("  - deploy Tiramisu temporary root + hidden k3rw LKM on the connected Quest 2")
+            print("  - deploy temporary root (uinput k3_root_success, or reuse existing su root) + hidden k3rw LKM on the connected Quest 2")
             if unlocked_now:
                 print("  - already unlocked: check critical-unlock state in fastboot; if OFF, upgrade to CRITICAL")
                 print("    unlock (set RPMB OVR0 byte8 bit 1: 0x1D -> 0x1F 128GB, 0x15 -> 0x17 256GB) in ONE")
@@ -479,7 +490,7 @@ def _confirm_action(kind, props, args, log):
             print("  - WARNING: critical unlock lets fastboot write critical partitions; never flash unsigned")
             print("    xbl/abl/tz/keymaster images (hard-brick risk). Secure Boot stays enabled.")
             print()
-            print("Only for Meta Quest 2 (hollywood) on build %s / kernel %s." % (common.Q2_BUILD, common.Q2_KERNEL))
+            print("Only for %s." % _q2_target_text())
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     print()
     try:

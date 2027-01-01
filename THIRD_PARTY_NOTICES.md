@@ -2,8 +2,8 @@
 
 QuestUnlocker is a unified wrapper around two engines, each kept as a source zip in `sources/`:
 
-- `sources/Quest3Unlocker-source.zip` - based on **GoshaByte/Quest3Unlocker** v1.0.2 (https://github.com/GoshaByte/Quest3Unlocker), whose 1.0.2 source was hardened by **meewene** (https://github.com/meewene/Quest3Unlocker), plus 27-build support and bundled **Cranberry-Quest-3-Root** by **Jamman101213**. All upstream attribution and notices are preserved in that zip (see its `THIRD_PARTY_NOTICES.md`).
-- `sources/Quest2Unlocker-source.zip` - Quest2Unlocker source (Keymaster64 chain modules, prebuilt ARM64 helpers, stock hashes, selftest).
+- `sources/Quest3Unlocker-source.zip` - based on **GoshaByte/Quest3Unlocker** v1.0.2 (https://github.com/GoshaByte/Quest3Unlocker), whose 1.0.2 source was hardened by **meewene** (https://github.com/meewene/Quest3Unlocker), plus 28-build support (incl. build `52345320035400520` from PR #21 by **Redroadsl**, with bundled preload/IonStack root assets), bundled **Cranberry-Quest-3-Root** by **Jamman101213**, and the v2.4.0 `syspatch.json`/OVR0 `0x14` fixes. All upstream attribution and notices are preserved in that zip (see its `THIRD_PARTY_NOTICES.md`).
+- `sources/Quest2Unlocker-source.zip` - Quest2Unlocker source (Keymaster64 chain modules, prebuilt ARM64 helpers, stock hashes, selftest), with multi-build profiles, root-mode bootstrap (PR #23 by **meeyao**, PR #25 by **ajglas**) and build `52242990024200150` support.
 
 Both engines bundle unmodified third-party binaries/data and use third-party libraries. They remain under their own upstream licenses and are not covered by any license that may be applied to the QuestUnlocker wrapper code.
 
@@ -16,6 +16,7 @@ Both engines bundle unmodified third-party binaries/data and use third-party lib
 | Tiramisu / KernelSU components (`libtiramisu.so`, `tiramisu-root`, `ksud`, `kernelsu-quest.ko`) | `src/assets/tiramisu/` | Tiramisu / KernelSU ecosystem |
 | SukiSU Ultra (`SukiSU_Nova.apk`) | `src/assets/tiramisu/` | https://sukisu.org - SukiSU project |
 | Cranberry Quest 3 Root (`cranberry_oneclick.ps1`, `wq7x_run`, `HorizonX-Magisk.apk`, payload helpers) | `src/assets/cranberry/` | https://github.com/Jamman101213/Cranberry-Quest-3-Root - by **Jamman101213** (CVE-2026-98276 runtime root) |
+| Preload / IonStack temp-root assets (`preload`, `ionstack.conf`) | `src/assets/preload/` | Build `52345320035400520` root assets contributed in PR #21 by **Redroadsl** |
 | Unicorn Engine (`unicorn`, `libunicorn`/`unicorn.dll`) | runtime/build dependency | https://www.unicorn-engine.org - GPL-2.0 |
 | LIEF (`lief`) | runtime/build dependency | https://lief.re - Apache License 2.0 |
 | lz4 (`lz4`) | runtime dependency (Quest 3 boot ramdisk recompression) | https://github.com/python-lz4/python-lz4 - BSD-3-Clause |
@@ -29,12 +30,13 @@ Both engines bundle unmodified third-party binaries/data and use third-party lib
 | Qualcomm QSEECom / ION client libs (`libQSEEComAPI.so`, `libion.so`) | `src/work/km_channel/out/` | Proprietary Qualcomm blobs extracted from the headset / matching firmware |
 | Keymaster64 TA image (`keymaster.img`) | `src/work/ota_2310/` | Signed Qualcomm/Meta firmware image (used on PC for command-table verification) |
 | `clean_controlled_write.json` | `src/work/der_import_fuzz/` | DER request template derived from the Quest 2 Keymaster TA analysis |
-| Custom ARM64 binaries (`k3rw.ko`, `lkm_loader`, `k3mb_client`, `slide_bin`, `k3_root_success`, `km_cmd_server`, `rpmb_sg`) | `src/work/` | Built for Quest 2 `hollywood` kernel `4.19.325-cip132-st16-g78e749c3966f`; C sources included |
+| Custom ARM64 binaries (`k3rw.ko`, `k3rw_52371960023100150.ko`, `k3rw_52242990024200150.ko`, `lkm_loader`, `k3mb_client`, `slide_bin`, `k3_root_success`, `km_cmd_server`, `rpmb_sg`) | `src/work/` | Built for Quest 2 `hollywood` kernels `4.19.325-cip132-st16-g78e749c3966f` / `4.19.325-cip132-st16-g54e66a0d196d`, plus the build-matched `k3rw_52242990024200150.ko` for `4.19.325-cip128-st12-g49638c7a8637` (PR #23 by **meeyao**); C sources included |
 | Python `cryptography` | runtime dependency (AES-ECB in `LiveKMPrims`) | https://cryptography.io - Apache-2.0 / BSD |
 | Python `pyelftools` (`elftools`) | runtime dependency (ELF symbol/table parsing) | https://github.com/eliben/pyelftools - Public Domain |
 
 ## Unity / privacy notes
 
 - No author device serial number or author OVR0 baseline backup is bundled in either engine. Quest 2 baseline backups are created only from the connected headset's own RPMB.
-- Quest 2 flow makes no network connections, turns the headset's Wi-Fi off for the session, and does not contact Meta servers. Quest 3 flow uses the bundled Tiramisu or Cranberry runtime root (Windows; CVE-2026-98276 by Jamman101213) plus ADB/fastboot only, and makes no network connections.
+- Quest 2 flow makes no network connections, turns the headset's Wi-Fi off for the session, and does not contact Meta servers. Quest 3 flow uses the bundled Tiramisu, Cranberry (Windows; CVE-2026-98276 by Jamman101213) or preload/IonStack runtime root plus ADB/fastboot only, and makes no network connections.
+- Linux source mode uses the host's own `adb`/`fastboot` from `PATH` (or `Q2_ADB`/`Q2_FASTBOOT`); the bundled Windows `.exe` copies are only used on Windows. Host Python dependencies (`cryptography`, `pyelftools`, `unicorn`, `lief`, `lz4`) are installed by the user via `requirements-build.txt` or `--setup`.
 - If you redistribute `QuestUnlocker.exe` or the source zips, keep the upstream license notices above.

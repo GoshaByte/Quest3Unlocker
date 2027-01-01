@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 
 Q3_BUILDS = (
     "52433670017700520", "52433670023300520", "52433670026500520", "52433670028200520",
@@ -17,17 +17,24 @@ Q3_BUILDS = (
     "52641960021500520", "52641960026500520", "52641960028000520", "52641960030600520",
     "52641960031600520", "52641960034500520", "53145330016600520", "53145330020900520",
     "53145330022100520", "53145330025800520", "53145330026600520", "53145330033300520",
-    "53145330034700520", "53145330037100520", "53145330044500520",
+    "53145330034700520", "53145330037100520", "53145330044500520", "52345320035400520",
 )
 Q3_MODEL = "Quest 3"
 Q3_CODENAME = "eureka"
 Q3_DISPLAY = "UP1A.231005.007.A1"
 
-Q2_BUILD = "52371960023100150"
+Q2_BUILD = "52371960030000150"
+Q2_BUILDS = ("52371960023100150", "52371960030000150", "52242990024200150")
 Q2_MODEL = "Quest 2"
 Q2_CODENAME = "hollywood"
 Q2_DISPLAY = "UP1A.231005.007.A1"
-Q2_KERNEL = "4.19.325-cip132-st16-g78e749c3966f"
+Q2_KERNEL = "4.19.325-cip132-st16-g54e66a0d196d"
+Q2_KERNELS = {
+    "52371960023100150": "4.19.325-cip132-st16-g78e749c3966f",
+    "52371960030000150": "4.19.325-cip132-st16-g54e66a0d196d",
+    "52242990024200150": "4.19.325-cip128-st12-g49638c7a8637",
+}
+Q2_ROOT_ONLY = ("52242990024200150",)
 
 
 class QuestUnlockerError(RuntimeError):
@@ -53,6 +60,9 @@ def prepare_engines(res):
 
 
 def default_data_dir():
+    if os.name != "nt":
+        base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        return os.path.join(base, "QuestUnlocker")
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return os.path.join(base, "QuestUnlocker")
 
@@ -168,7 +178,7 @@ def run_process(cmd, timeout=30.0, stdin_bytes=None):
 
 
 def find_tool(res, name):
-    """Locate bundled adb/fastboot (Windows exe copies live under each engine's assets/bin)."""
+    """Locate bundled adb/fastboot on Windows, or system adb/fastboot on Linux/macOS."""
     if os.name == "nt":
         for sub in ("quest3", "quest2"):
             p = os.path.join(res, sub, "assets", "bin", name + ".exe")
