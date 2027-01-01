@@ -25,6 +25,8 @@ def run_check(res, log=print):
                 "assets/images/manifest.json", "assets/bin/adb.exe",
                 "assets/images/vbmeta_52345320035400520_stock.img",
                 "assets/images/vbmeta_system_52345320035400520_stock.img",
+                "assets/images/vbmeta_53145330047400520_stock.img",
+                "assets/images/vbmeta_system_53145330047400520_stock.img",
                 "assets/tiramisu/libtiramisu.so", "assets/device/cc_passthrough",
                 "assets/cranberry/host/cranberry_oneclick.ps1",
                 "assets/cranberry/out/wq7x_run",
@@ -105,7 +107,7 @@ def run_check(res, log=print):
     # Wrapper build lists must stay in sync with the bundled engine registries
     import json as _json
     _q3reg = _json.load(open(os.path.join(q3, "assets", "q3_builds.json"), encoding="utf-8"))["builds"]
-    _require(set(common.Q3_BUILDS) == set(_q3reg) and len(common.Q3_BUILDS) == 28,
+    _require(set(common.Q3_BUILDS) == set(_q3reg) and len(common.Q3_BUILDS) == 29,
              "wrapper Q3_BUILDS out of sync with engine q3_builds.json: %r" % (sorted(set(common.Q3_BUILDS) ^ set(_q3reg)),))
     import q2profiles
     _require(set(common.Q2_BUILDS) == set(q2profiles.supported_builds()),
