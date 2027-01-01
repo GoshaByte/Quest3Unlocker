@@ -30,14 +30,14 @@ TMP = '/tmp/opencode/panther_partitions'
 BUILD = '4183210031400610'
 
 
-def load_expected():
+def load_expected(slot='_a'):
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'q3_builds.json')
     with open(path) as f:
         entry = json.load(f)['builds'][BUILD]
     return {
-        'boot_a': entry['boot_stock_sha256'],
-        'vbmeta_a': entry['vbmeta_ota_sha256'],
-        'system_a': entry['system_stock_sha256'],
+        'boot' + slot: entry['boot_stock_sha256'],
+        'vbmeta' + slot: entry['vbmeta_ota_sha256'],
+        'system' + slot: entry['system_stock_sha256'],
     }
 
 
@@ -152,7 +152,7 @@ def preflight(serial):
             continue
         name = parts[1].split('/')[-1]
         hashes[name] = parts[0]
-    expected = load_expected()
+    expected = load_expected(slot)
     for part, want in expected.items():
         got = hashes.get(part)
         if got != want:

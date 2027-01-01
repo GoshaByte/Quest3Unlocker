@@ -23,8 +23,9 @@ and `Device critical unlocked: true`.
   - `panther_bypass_unlock.py`: auto-detects the connected authorized adb
     device (or `--serial` / `ANDROID_SERIAL`), verifies `ro.product.device ==
     panther`, `ro.build.version.incremental == 4183210031400610`, locked/green
-    state, and stock `boot_a`/`vbmeta_a`/`system_a` hashes loaded from
-    `assets/q3_builds.json` (supports slot `_a` or `_b`). Starts
+    state, and the active slot's (`_a` or `_b`) stock `boot`/`vbmeta`/`system`
+    hashes loaded from `assets/q3_builds.json` (the expected-hash keys follow the
+    detected slot suffix; v2.7.2). Starts
     `cc_passthrough`, forwards TCP 39527, runs `do_stage0`, then
     `perform_bypass_unlock`.
   - `panther_relock.py`: restores the locked state and `unlocked-reboot-count
