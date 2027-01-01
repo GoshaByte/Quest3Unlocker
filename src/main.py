@@ -445,6 +445,7 @@ def run_quest2_branch(res, serial, args, log):
         fix_recovery=bool(getattr(args, "fix_recovery", False)),
         wipe_data=bool(getattr(args, "wipe_data", False)),
         known_q2=_q2_known_serial(serial, args),
+        set_enforcing_with_root=bool(getattr(args, "set_enforcing_with_root", False)),
     )
     try:
         if a2.fix_recovery:
@@ -715,6 +716,10 @@ def _confirm_action(kind, props, args, log):
             print("    xbl/abl/tz/keymaster images (hard-brick risk). Secure Boot stays enabled.")
             print()
             print("Only for %s." % _q2_target_text())
+        if getattr(args, "set_enforcing_with_root", False):
+            print("  - --set-enforcing-with-root: if an existing root shell is found and SELinux is Permissive, the")
+            print("    tool will run 'setenforce 1' before the gate (some per-boot root providers may freeze the")
+            print("    UI when switched at runtime - a reboot recovers)")
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     print()
     try:
@@ -778,6 +783,10 @@ def main(argv=None):
     ap.add_argument("--wipe-data", action="store_true",
                     help="Quest 2 only, with --fix-recovery: erase metadata/userdata/vision (factory reset) because "
                          "old locked-state userdata cannot be decrypted while unlocked")
+    ap.add_argument("--set-enforcing-with-root", action="store_true",
+                    help="Quest 2 only: if an existing root shell is detected and SELinux is Permissive, run "
+                         "'setenforce 1' for the session before the gate (off by default: some per-boot root "
+                         "providers can freeze the UI when switched to Enforcing at runtime, issue #37)")
     ap.add_argument("--yes", action="store_true", help="skip the YES confirmation prompt")
     ap.add_argument("--no-pause", action="store_true", help="do not wait for Enter before closing")
     ap.add_argument("--serial", default=None, help="adb/fastboot serial of the target headset")
@@ -876,6 +885,9 @@ def main(argv=None):
             if args.panther_relock and kind != "quest3s":
                 raise common.QuestUnlockerError(
                     "--panther-relock is only supported for Meta Quest 3S (panther).")
+            if getattr(args, "set_enforcing_with_root", False) and kind != "quest2":
+                raise common.QuestUnlockerError(
+                    "--set-enforcing-with-root is only supported for Meta Quest 2.")
             if (args.wipe or args.build is not None) and kind != "quest3":
                 raise common.QuestUnlockerError("--wipe and --build are Quest 3 fastboot-resume options only.")
             if not _confirm_action(kind, tgt["props"], args, log):
