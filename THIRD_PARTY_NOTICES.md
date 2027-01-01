@@ -40,8 +40,8 @@ Both engines bundle unmodified third-party binaries/data and use third-party lib
 | --- | --- | --- |
 | `panther_bypass_unlock.py`, `panther_relock.py`, `rop_unlock.py`, `tw/` modules | `engines/panther/src/` | Original code contributed in PR #31 by **SaltyGarb**; builds on the same keymaster64 ROP technique as Quest3Unlocker (GoshaByte) and the `meewene` hardening |
 | `tw/km_words.json`, `tw/libqsee_words.json`, `tw/tz_libs_syms.json`, `tw/template_kb_cache.bin` | `engines/panther/src/tw/` | Derived ROP symbol/gadget tables from Quest3Unlocker (same files as the Quest 3 engine) |
-| `tw/bootchain_5314/keymaster_b.img`, `tw/bootchain_5314/tz_b.img` | `engines/panther/src/tw/bootchain_5314/` | Signed Meta/Qualcomm firmware images from Quest 3S (panther) build `4183210031400610`, used on the PC only for LOAD-segment/code-offset verification |
-| `assets/q3_builds.json` | `engines/panther/src/assets/` | Build registry with panther build `4183210031400610` stock hashes |
+| `tw/bootchain_5314/keymaster_b.img`, `tw/bootchain_5314/tz_b.img` | `engines/panther/src/tw/bootchain_5314/` | Signed Meta/Qualcomm firmware images from Quest 3S (panther) build `4183210031400610` (keymaster/tz partitions are byte-identical in build `4183210034000610`), used on the PC only for LOAD-segment/code-offset verification |
+| `assets/q3_builds.json` | `engines/panther/src/assets/` | Build registry with panther build `4183210031400610` and `4183210034000610` stock hashes (the latter derived from the OTA linked in issue #39 by **Unixityyy**) |
 
 ## Unity / privacy notes
 

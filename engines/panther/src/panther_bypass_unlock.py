@@ -28,12 +28,13 @@ import rop_unlock
 PORT = 39527
 TMP = '/tmp/opencode/panther_partitions'
 BUILD = '4183210031400610'
+SUPPORTED_BUILDS = ('4183210031400610', '4183210034000610')
 
 
-def load_expected(slot='_a'):
+def load_expected(slot='_a', build=BUILD):
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'q3_builds.json')
     with open(path) as f:
-        entry = json.load(f)['builds'][BUILD]
+        entry = json.load(f)['builds'][build]
     return {
         'boot' + slot: entry['boot_stock_sha256'],
         'vbmeta' + slot: entry['vbmeta_ota_sha256'],
@@ -130,7 +131,10 @@ def preflight(serial):
     def prop(key):
         return adb(serial, 'shell', 'getprop', key)
     assert prop('ro.product.device') == 'panther', 'not panther'
-    assert prop('ro.build.version.incremental') == BUILD, 'unsupported build'
+    build = prop('ro.build.version.incremental')
+    if build not in SUPPORTED_BUILDS:
+        raise RuntimeError('unsupported panther build %r (supported: %s)'
+                           % (build, ', '.join(SUPPORTED_BUILDS)))
     slot = prop('ro.boot.slot_suffix')
     assert slot in ('_a', '_b'), 'unexpected slot %r' % slot
     assert prop('ro.boot.flash.locked') == '1', 'already unlocked?'
@@ -152,14 +156,15 @@ def preflight(serial):
             continue
         name = parts[1].split('/')[-1]
         hashes[name] = parts[0]
-    expected = load_expected(slot)
+    expected = load_expected(slot, build)
     for part, want in expected.items():
         got = hashes.get(part)
         if got != want:
             raise RuntimeError('stock hash mismatch for %s: %s != %s (root style %s, rc=%s; raw output: %r)'
                                % (part, got, want, root['style'], rc, out[:600]))
     print('[+] preflight OK: panther %s slot %s locked/green, stock hashes intact'
-          % (BUILD, slot), flush=True)
+          % (build, slot), flush=True)
+    return build, slot
 
 
 def dump_fn(serial):
@@ -177,7 +182,7 @@ def main():
     args = ap.parse_args()
     serial = args.serial or detect_serial()
     print('[*] target device: %s' % serial, flush=True)
-    preflight(serial)
+    build, slot = preflight(serial)
     rop_unlock.init_tw('./tw')
     # Ensure cc_passthrough is running and TCP-forwarded.
     root_sh(serial, 'pkill -x cc_passthrough 2>/dev/null; sleep 0.3; setsid /data/local/tmp/cc_passthrough %d '

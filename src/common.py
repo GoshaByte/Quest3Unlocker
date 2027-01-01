@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "2.7.2"
+VERSION = "2.8.0"
 
 Q3_BUILDS = (
     "52433670017700520", "52433670023300520", "52433670026500520", "52433670028200520",
@@ -26,6 +26,11 @@ Q3_DISPLAY = "UP1A.231005.007.A1"
 
 # Meta Quest 3S (panther): standalone critical-unlock engine (engines/panther), build-locked.
 Q3S_BUILD = "4183210031400610"
+Q3S_BUILDS = ("4183210031400610", "4183210034000610")
+Q3S_KERNELS = {
+    "4183210031400610": "5.10.252-ge3ce31dc3774",
+    "4183210034000610": "5.10.252-g7372e2d97607",
+}
 Q3S_MODEL = "Quest 3S"
 Q3S_CODENAME = "panther"
 Q3S_DISPLAY = "UP1A.231005.007.A1"

@@ -67,6 +67,9 @@ def run_check(res, log=print):
     _require(common.classify_props(q3_props) == "quest3", "classify_props did not detect Quest 3")
     _require(common.classify_props(q2_props) == "quest2", "classify_props did not detect Quest 2")
     _require(common.classify_props(q3s_props) == "quest3s", "classify_props did not detect Quest 3S (panther)")
+    for _q3sb in common.Q3S_BUILDS:
+        _qp3s = dict(q3s_props, **{"ro.build.version.incremental": _q3sb})
+        _require(common.classify_props(_qp3s) == "quest3s", "classify_props did not detect Quest 3S build " + _q3sb)
     _require(common.classify_props({"ro.product.model": "Quest 3S", "ro.product.device": "panther"}) == "quest3s",
              "classify_props Quest 3S model fallback failed")
     _require(common.classify_props({"ro.product.device": "panther"}) == "quest3s",
@@ -118,15 +121,16 @@ def run_check(res, log=print):
     _pman = os.path.join(panther, "assets", "q3_builds.json")
     import json as _json
     _pbuilds = _json.load(open(_pman, encoding="utf-8"))["builds"]
-    _pe = _pbuilds.get(common.Q3S_BUILD)
-    _require(_pe is not None, "panther q3_builds.json missing build " + common.Q3S_BUILD)
-    for _k in ("boot_stock_sha256", "vbmeta_ota_sha256", "system_stock_sha256"):
-        _require(isinstance(_pe.get(_k), str) and len(_pe[_k]) == 64,
-                 "panther stock hash pin %s malformed" % _k)
-    _require(_pe.get("display_id") == common.Q3S_DISPLAY,
-             "panther q3_builds.json display mismatch: %r" % (_pe.get("display_id"),))
+    for _sb in common.Q3S_BUILDS:
+        _pe = _pbuilds.get(_sb)
+        _require(_pe is not None, "panther q3_builds.json missing build " + _sb)
+        for _k in ("boot_stock_sha256", "vbmeta_ota_sha256", "vbmeta_system_ota_sha256", "system_stock_sha256"):
+            _require(isinstance(_pe.get(_k), str) and len(_pe[_k]) == 64,
+                     "panther stock hash pin %s malformed for %s" % (_k, _sb))
+        _require(_pe.get("display_id") == common.Q3S_DISPLAY,
+                 "panther q3_builds.json display mismatch for %s: %r" % (_sb, _pe.get("display_id")))
     log("[ok] wrapper build registries in sync (Quest 3 %d builds, Quest 2 %d builds, Quest 3S %s)" % (
-        len(common.Q3_BUILDS), len(common.Q2_BUILDS), common.Q3S_BUILD))
+        len(common.Q3_BUILDS), len(common.Q2_BUILDS), ", ".join(common.Q3S_BUILDS)))
 
     # Bundled (Windows) / system (Linux) adb/fastboot presence & smoke test
     adb_exe = common.find_tool(res, "adb")
@@ -189,6 +193,7 @@ def run_check(res, log=print):
              and ("code_1acbc=" + PANTHER_KM_CODE_1ACBC) in pp.stdout
              and "count_off=0x9f8" in pp.stdout and "unlock_bits=0x3" in pp.stdout
              and ("build=" + common.Q3S_BUILD) in pp.stdout
+             and ("builds=" + ",".join(common.Q3S_BUILDS)) in pp.stdout
              and "su_helpers=ok" in pp.stdout,
              "Quest 3S (panther) engine selftest output mismatch: %r" % ((pp.stdout or "")[-300:],))
     log("[ok] Quest 3S (panther) engine bundle: standalone modules, tw/keymaster data, OVR0 pins (code@0x1acbc, count +0x9f8, state bits 0x03)")

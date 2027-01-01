@@ -231,17 +231,23 @@ def _run_panther_child():
         pr = importlib.import_module("panther_relock")
         ru.init_tw("./tw")
         code = ru.km_file_va(0x1ACBC, 16).hex()
-        exp = pu.load_expected()
-        if set(exp) != {"boot_a", "vbmeta_a", "system_a"} or not all(len(v) == 64 for v in exp.values()):
-            raise SystemExit("panther stock-hash table malformed: %r" % (exp,))
-        if pu.BUILD != pr.BUILD:
-            raise SystemExit("panther engine build mismatch: %r vs %r" % (pu.BUILD, pr.BUILD))
         for _m in (pu, pr):
             for _fn in ("detect_su", "root_sh"):
                 if not callable(getattr(_m, _fn, None)):
                     raise SystemExit("panther engine missing root helper %s.%s" % (_m.__name__, _fn))
-        print("PANTHER_SELFTEST_OK code_1acbc=%s count_off=%#x unlock_bits=%#x build=%s su_helpers=ok" % (
-            code, ru.COUNT_OFF, ru.STATE_UNLOCK_BITS, pu.BUILD), flush=True)
+            _sb = tuple(getattr(_m, "SUPPORTED_BUILDS", ()))
+            if not _sb or pu.BUILD != _m.BUILD:
+                raise SystemExit("panther engine supported-build table malformed: %r" % (_sb,))
+            for _b in _sb:
+                _exp = _m.load_expected("_a", _b)
+                if set(_exp) != {"boot_a", "vbmeta_a", "system_a"} or not all(len(v) == 64 for v in _exp.values()):
+                    raise SystemExit("panther stock-hash table malformed for %s: %r" % (_b, _exp))
+                if set(_m.load_expected("_b", _b)) != {"boot_b", "vbmeta_b", "system_b"}:
+                    raise SystemExit("panther slot-_b hash table malformed for %s" % (_b,))
+        if tuple(pu.SUPPORTED_BUILDS) != tuple(pr.SUPPORTED_BUILDS):
+            raise SystemExit("panther engine build lists differ: %r vs %r" % (pu.SUPPORTED_BUILDS, pr.SUPPORTED_BUILDS))
+        print("PANTHER_SELFTEST_OK code_1acbc=%s count_off=%#x unlock_bits=%#x build=%s builds=%s su_helpers=ok" % (
+            code, ru.COUNT_OFF, ru.STATE_UNLOCK_BITS, pu.BUILD, ",".join(pu.SUPPORTED_BUILDS)), flush=True)
         return 0
     modname = "panther_relock" if action == "relock" else "panther_bypass_unlock"
     mod = importlib.import_module(modname)
@@ -321,9 +327,9 @@ def _status_q3s(props, log):
         problems.append("ro.product.device=%r (expected %r)" % (g("ro.product.device"), common.Q3S_CODENAME))
     if g("ro.build.display.id") != common.Q3S_DISPLAY:
         problems.append("ro.build.display.id=%r (expected %r)" % (g("ro.build.display.id"), common.Q3S_DISPLAY))
-    if g("ro.build.version.incremental") != common.Q3S_BUILD:
-        problems.append("build %r is not the supported Quest 3S build %s" % (
-            g("ro.build.version.incremental"), common.Q3S_BUILD))
+    if g("ro.build.version.incremental") not in common.Q3S_BUILDS:
+        problems.append("build %r is not a supported Quest 3S build (%s)" % (
+            g("ro.build.version.incremental"), ", ".join(common.Q3S_BUILDS)))
     if g("ro.boot.slot_suffix") not in ("_a", "_b"):
         problems.append("unexpected slot suffix %r" % g("ro.boot.slot_suffix"))
     if g("sys.boot_completed") != "1":
@@ -513,9 +519,9 @@ def _resolve_target(res, args, log):
         if kind is None:
             raise common.QuestUnlockerError(
                 "Unsupported or unidentified device. QuestUnlocker supports Meta Quest 2 (hollywood, builds %s), "
-                "Meta Quest 3 (eureka, builds %s) and Meta Quest 3S (panther, build %s). "
+                "Meta Quest 3 (eureka, builds %s) and Meta Quest 3S (panther, builds %s). "
                 "Detected model=%r device=%r build=%r. Nothing was changed."
-                % (" / ".join(common.Q2_BUILDS), " / ".join(common.Q3_BUILDS), common.Q3S_BUILD,
+                % (" / ".join(common.Q2_BUILDS), " / ".join(common.Q3_BUILDS), " / ".join(common.Q3S_BUILDS),
                    (props.get("ro.product.model") or "").strip(),
                    (props.get("ro.product.device") or "").strip(),
                    (props.get("ro.build.version.incremental") or "").strip()))
@@ -637,7 +643,7 @@ def _confirm_action(kind, props, args, log):
         print("  - requires a per-boot root shell (su) and /data/local/tmp/{cc_passthrough,rpmb_dump} on the headset")
         print("  - manual post-steps (bootloader verify + factory wipe via fastboot) are printed when the engine finishes")
         print()
-        print("Only for Meta Quest 3S (panther) on build %s (display %s)." % (common.Q3S_BUILD, common.Q3S_DISPLAY))
+        print("Only for Meta Quest 3S (panther) on builds %s (display %s)." % (", ".join(common.Q3S_BUILDS), common.Q3S_DISPLAY))
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     else:
         if getattr(args, "fix_recovery", False):

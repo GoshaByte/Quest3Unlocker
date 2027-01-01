@@ -336,6 +336,18 @@
    "vbmeta_system_ota_sha256": "2e814c1fc90c2d891a678352a315928a849ede37959df3e255289efc0d159ebd",
    "root": "preexisting",
    "order": 100
+  },
+  "4183210034000610": {
+   "display_id": "UP1A.231005.007.A1",
+   "release": "14",
+   "boot_stock_sha256": "3dd31c34cfb3b05a05d618be57e8c9004de61569e7b240780fbaf86a94ac4edd",
+   "boot_size": 100663296,
+   "system_stock_sha256": "1058dace06eae8ba3989c18bcdcc9c036daa5d8a4e123ca85ac9d1edf1f5dc3e",
+   "system_size": 952639488,
+   "vbmeta_ota_sha256": "81028f1e9734e7fc2c79b648fdc9335cc9f20bb71b483845109c385d8fb50753",
+   "vbmeta_system_ota_sha256": "36fcc9ba92c1f61692b80356cb8f7126986456561da17be685d1fab1f4824a49",
+   "root": "preexisting",
+   "order": 101
   }
  }
 }
