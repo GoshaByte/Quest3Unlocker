@@ -581,6 +581,7 @@ def main(argv=None):
 
     res = common.resource_root()
     common.prepare_engines(res)
+    common.ensure_host_tools_on_path(res)
 
     if args.version:
         print("QuestUnlocker %s" % common.VERSION)

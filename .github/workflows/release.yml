@@ -6,7 +6,7 @@ on:
       tag:
         description: Release tag (e.g. v2.0.0)
         required: true
-        default: v2.4.1
+        default: v2.5.0
         type: string
   push:
     tags:
@@ -16,7 +16,74 @@ permissions:
   contents: write
 
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Validate release tag
+        shell: bash
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+          architecture: x64
+
+      - name: Install adb + fastboot (Google platform-tools)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/platform-tools.zip https://dl.google.com/android/repository/platform-tools-latest-linux.zip
+          sudo unzip -q -o /tmp/platform-tools.zip -d /opt/android
+          sudo chmod -R a+rx /opt/android/platform-tools
+          sudo ln -sf /opt/android/platform-tools/adb /usr/local/bin/adb
+          sudo ln -sf /opt/android/platform-tools/fastboot /usr/local/bin/fastboot
+          adb --version | head -1
+          fastboot --version | head -1
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+
+      - name: Stage engines and run source self-test (Linux)
+        shell: bash
+        run: |
+          python build.py --stage-only
+          python build/unified/main.py --check --no-pause
+
+      - name: Build Linux executable
+        shell: bash
+        run: python build.py
+
+      - name: Verify built Linux executable
+        shell: bash
+        run: |
+          ls -l dist/
+          LINUX_BIN=$(ls dist/QuestUnlocker-linux-*)
+          file "$LINUX_BIN" || true
+          "$LINUX_BIN" --version
+          "$LINUX_BIN" --check --no-pause
+
+      - name: Upload Linux executable
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: questunlocker-linux
+          path: dist/QuestUnlocker-linux-*
+          if-no-files-found: error
+
   release:
+    needs: linux
     runs-on: windows-latest
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -57,9 +124,16 @@ jobs:
         shell: pwsh
         run: .\dist\QuestUnlocker.exe --check --no-pause
 
+      - name: Download Linux executable
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: questunlocker-linux
+          path: dist
+
       - name: Package source archive, checksums, and release notes
         shell: python
         run: |
+          import glob
           import hashlib
           import os
           import subprocess
@@ -80,9 +154,15 @@ jobs:
           subprocess.check_call([
               'git', 'archive', '--format=zip', '--prefix=QuestUnlocker/', 'HEAD', '-o', zip_path,
           ])
+          linux_hits = sorted(glob.glob(os.path.join('dist', 'QuestUnlocker-linux-*')))
+          if len(linux_hits) != 1:
+              raise SystemExit('expected exactly one Linux binary in dist/, got %r' % (linux_hits,))
+          linux_path = linux_hits[0]
+          linux_name = os.path.basename(linux_path)
 
           asset_paths = [
               exe_path,
+              linux_path,
               zip_path,
               os.path.join('sources', 'Quest3Unlocker-source.zip'),
               os.path.join('sources', 'Quest2Unlocker-source.zip'),
@@ -95,6 +175,7 @@ jobs:
               f.write('\n'.join(sums) + '\n')
 
           exe_size, exe_sha = file_info(exe_path)
+          linux_size, linux_sha = file_info(linux_path)
           zip_size, zip_sha = file_info(zip_path)
           repo = os.environ['GITHUB_REPOSITORY']
           rel_tag = os.environ['RELEASE_TAG']
@@ -104,6 +185,7 @@ jobs:
               'Unified auto-detecting bootloader unlocker hosted in **GoshaByte/Quest3Unlocker**: '
               'connect a Meta Quest 2 or Quest 3 and the tool detects the headset and firmware, then runs the matching engine.\n'
               '\n'
+              '- **v2.5.0 (Linux port)**: QuestUnlocker now ships a standalone **Linux x86_64** executable (`QuestUnlocker-linux-x86_64`, PyInstaller onefile) alongside the Windows exe, built and `--check`-verified on ubuntu-latest. It bundles the Python dependencies (unicorn, lief, lz4, cryptography, pyelftools) and uses host `adb`/`fastboot` from `PATH`, the `Q2_ADB`/`Q2_FASTBOOT`/`Q3_ADB`/`Q3_FASTBOOT` overrides, or Google platform-tools installed by `--setup` into `~/.local/share/Quest3Unlocker/platform-tools` (the wrapper also puts the resolved adb/fastboot directory on `PATH` so the engine modules find them). On Linux `--setup` installs platform-tools + USB udev rules (Quest 2833 / fastboot 18d1); source-mode users also get `./questunlocker.sh` (creates a local `.venv`, installs `requirements-build.txt`, stages the engines and runs the tool). Both engines already supported Linux hosts (PR #23/#25); this release packages and tests it.\n'
               '- **v2.4.1 (PR #30 by niko-tar-gz)**: Quest 2 64GB support field-verified on a retail launch-model 64GB unit - `OVR0` byte8 `0x1C` is shared by 64GB and 128GB Quest 2 models (byte8 has no storage-capacity bit), full live critical unlock (Phase 1 + Phase 2A `0x203` write + vbmeta `flags=3` boot fix + `--fix-recovery --wipe-data`) completed end-to-end; `0x1C` is now labelled 64GB/128GB across the engine logs/docs/selftest. Post-error diagnostics for the Quest 2 flow now detect when the headset is sitting in fastboot/bootloader mode and print live **read-only** fastboot state via the new `q2core.fastboot_diagnostic()` helper (`getvar current-slot`/`product`/`unlocked`/`is-userspace` + `oem device-info`, never `reboot`/`flash`/`erase`/`continue`; saved to `<data_dir>/diag_fastboot/fastboot_device_info.txt`) instead of blank adb Android properties. The fastboot pre-flash `Fetching super ... FAILED (Unsupported Operation)` false-positive filter was already in `_fb_cmd` since v2.4.0 (PR #25). **Credit: PR #30 by niko-tar-gz.**\n'
               '- **v2.4.0 (issue fixes + PR #21/#23/#25)**: Quest 3: build `52345320035400520` added with bundled preload/IonStack temporary root (PR #21 by **Redroadsl**); `syspatch.json` fixed for the 5243/5264-derived builds - the block[2] return branch at `cave+0xfc` jumped past the `init_fbe_ses` string to its NUL, it now returns to the `init` block entry, and the stray NUL at `cave+0x11c` was removed (issue #27; affected pinned final hashes cleared and re-verified); locked OVR0 byte `0x14` is now accepted like Quest 2 256GB with dynamic `base|1`/`base|3` targets (`0x14 -> 0x15 -> 0x17`, `0x16`/`0x1e` rejected) instead of hardcoded `0x1c/0x1d/0x1f` (issues #22/#28/#29); `--check` verifies the cave layout for all 28 builds. Quest 2: new build `52242990024200150` (kernel `4.19.325-cip128-st12-g49638c7a8637`, root mode with existing `su` + `/proc/kallsyms`, build-matched `k3rw_52242990024200150.ko`; PR #23 by **meeyao**), multi-build profile engine with build `52371960030000150` support, fastbootd/`is-userspace` handling and Linux adb/fastboot/XDG support (PR #25 by **ajglas**), Linux source mode for both engines and a platform-safe selftest (issue #10). **Credits: PR #21 Redroadsl, PR #23 meeyao, PR #25 ajglas.**\n'
               '- **v2.3.0 (Quest 3 27-build support + Cranberry root)**: OTA comparison showed the last 27 Quest 3 builds (52433670017700520 .. 53145330044500520, display UP1A.231005.007.A1) share byte-identical keymaster64 and TrustZone LOAD code, while boot/vbmeta/vbmeta_system differ per build. All 27 builds are now registered: per-build vbmeta images + 4-block /system patch deltas are bundled (final system hash pinned where computed), and builds without a bundled boot image have their current boot_<slot> read through root and patched on the host (init/prop.default/enforcing=0) before flashing. Build 53145330044500520 now auto-roots on Windows with bundled **Cranberry** (CVE-2026-98276 runtime-only root by **Jamman101213**, HorizonX Magisk payload, leaves SELinux Permissive); build 53145330037100520 keeps bundled Tiramisu; other builds require existing root. Runtime boot patching was verified offline against the stock boot images of all 27 builds. **Credit: Cranberry by Jamman101213 (https://github.com/Jamman101213/Cranberry-Quest-3-Root).**\n'
@@ -119,6 +201,7 @@ jobs:
               '| File | Size | SHA-256 |\n'
               '| --- | --- | --- |\n'
               '| `QuestUnlocker.exe` | ' + format(exe_size, ',') + ' bytes | `' + exe_sha + '` |\n'
+              '| `' + linux_name + '` | ' + format(linux_size, ',') + ' bytes | `' + linux_sha + '` |\n'
               '| `QuestUnlocker-source.zip` | ' + format(zip_size, ',') + ' bytes | `' + zip_sha + '` |\n'
               '| `Quest3Unlocker-source.zip` | Quest 3 engine source snapshot (v1.0.2) | see SHA256SUMS.txt |\n'
               '| `Quest2Unlocker-source.zip` | Quest 2 engine source snapshot | see SHA256SUMS.txt |\n'
@@ -130,6 +213,15 @@ jobs:
               'Get-FileHash .\\QuestUnlocker.exe -Algorithm SHA256\n'
               '.\\QuestUnlocker.exe --check\n'
               '.\\QuestUnlocker.exe            # auto-detects Quest 2 or Quest 3\n'
+              '```\n'
+              '\n'
+              'Linux (x86_64):\n'
+              '\n'
+              '```bash\n'
+              'chmod +x ' + linux_name + '\n'
+              './' + linux_name + ' --check\n'
+              './' + linux_name + ' --setup          # optional/recommended: adb+fastboot + USB udev rules\n'
+              './' + linux_name + '                  # auto-detects Quest 2 or Quest 3\n'
               '```\n'
               '\n'
               '> [!CAUTION]\n'
@@ -149,6 +241,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          import glob
           import os
           import shutil
           import subprocess
@@ -164,6 +257,10 @@ jobs:
               os.path.join('sources', 'Quest2Unlocker-source.zip'),
               os.path.join('dist', 'SHA256SUMS.txt'),
           ]
+          linux_hits = sorted(glob.glob(os.path.join('dist', 'QuestUnlocker-linux-*')))
+          if len(linux_hits) != 1:
+              raise SystemExit('expected exactly one Linux binary in dist/, got %r' % (linux_hits,))
+          assets.append(linux_hits[0])
           notes_file = os.path.join('dist', 'release-notes.md')
           exists = subprocess.run([gh, 'release', 'view', tag, '-R', repo],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0

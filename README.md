@@ -4,7 +4,7 @@
 
 Add nox.games on Discord for any Inquiries.
 
-This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.4.1** - one Windows executable (or Linux source mode) that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
+This repository (`GoshaByte/Quest3Unlocker`) now hosts **QuestUnlocker v2.5.0** - one auto-detecting tool shipped as standalone executables for **Windows** (`QuestUnlocker.exe`) and **Linux x86_64** (`QuestUnlocker-linux-x86_64`), plus Linux/macOS source mode - that **auto-detects** a connected Meta headset and runs the matching bootloader unlock flow. The previous Quest 3-only 1.0.2 source is preserved in git history and as `sources/Quest3Unlocker-source.zip`.
 
 | Headset | Codename | Supported firmware | Engine | What it does |
 | --- | --- | --- | --- | --- |
@@ -27,17 +27,28 @@ Any other model, codename or firmware (Quest Pro, Quest 3S, wrong build, modded 
 
 ## Requirements
 
-- **Host**: Windows 10/11 x64 (self-contained `QuestUnlocker.exe`; no Python, ADB or NDK install needed) **or Linux via source** for both Quest 2 and Quest 3. On Linux install the Python deps (`requirements-build.txt`, or at least `cryptography` + `pyelftools` for Quest 2 and `unicorn` + `lief` + `lz4` for Quest 3), system `adb` + `fastboot` on `PATH` (or `Q2_ADB` / `Q2_FASTBOOT` overrides), and USB udev rules (`--setup` installs them). The Quest 2 engine uses the system `adb`/`fastboot` on Linux; the bundled Windows `.exe` copies are ignored.
+- **Host**: Windows 10/11 x64 (self-contained `QuestUnlocker.exe`; no Python, ADB or NDK install needed) **or Linux x86_64** (self-contained `QuestUnlocker-linux-x86_64` from the Releases page; bundles Python + `unicorn`/`lief`/`lz4`/`cryptography`/`pyelftools`, needs `adb` + `fastboot` on `PATH` - or run `--setup` once, which downloads Google platform-tools into `~/.local/share/Quest3Unlocker/platform-tools` and installs the USB udev rules - and glibc >= 2.28). Linux/macOS can also run from source via `./questunlocker.sh` (or manually with Python 3.10+, `requirements-build.txt`, and host `adb`/`fastboot`). The Quest 2 engine uses the host `adb`/`fastboot` on Linux; the bundled Windows `.exe` copies are ignored.
 - **Headset**: Developer Mode + USB Debugging enabled, booted to the home screen, unlocked, and the *Allow USB debugging?* prompt accepted.
 - USB data cable; one headset connected at a time (or pass `--serial`). The Quest 2 flow turns Wi-Fi OFF, so wireless ADB disconnects - use USB, not `adb connect`.
 - Internet not required; Quest 2 flow turns the headset's Wi-Fi OFF for the session.
 
 ## Usage
 
-Double-click `QuestUnlocker.exe` (or run from a terminal). It waits for the headset, prints the detected model/build, asks for confirmation (`YES`), runs the matching engine, and verifies the result.
+Double-click `QuestUnlocker.exe` on Windows (or run `./QuestUnlocker-linux-x86_64` on Linux). It waits for the headset, prints the detected model/build, asks for confirmation (`YES`), runs the matching engine, and verifies the result.
 
 ```bash
-# Linux source mode (both Quest 2 and Quest 3; run from the repo root)
+# Linux x86_64 prebuilt binary (download QuestUnlocker-linux-x86_64 from Releases)
+chmod +x QuestUnlocker-linux-x86_64
+./QuestUnlocker-linux-x86_64 --check               # offline self-test
+./QuestUnlocker-linux-x86_64 --setup               # optional/recommended: platform-tools + USB udev rules (uses sudo)
+./QuestUnlocker-linux-x86_64 --status              # read-only device/firmware report
+./QuestUnlocker-linux-x86_64                       # auto-detect Quest 2 or Quest 3 and unlock
+
+# Linux/macOS source mode (launcher creates .venv, installs deps, stages engines, runs the tool)
+./questunlocker.sh --check
+./questunlocker.sh --setup
+./questunlocker.sh
+# ... or manually with Python 3.10+ (run from the repo root):
 python3 -m pip install -r requirements-build.txt   # or: pip install cryptography pyelftools unicorn lief lz4
 python3 build.py --stage-only
 python3 build/unified/main.py --setup               # optional: udev rules + host deps
@@ -70,7 +81,7 @@ QuestUnlocker.exe --check              # offline self-test of both engines (no h
 | `--wipe` | Quest 3 only, with `--resume-fastboot`: wipe `metadata`/`userdata`/`vision` (required after an unfinished first-time unlock). |
 | `--build ID` | Quest 3 only, with `--resume-fastboot`: explicit build id (any of the 28 registered builds, e.g. `52433670017700520` .. `53145330044500520`, or `52345320035400520`) when no saved state exists. |
 | `--data-dir DIR` | Override data dir for unified logs and Quest 2 backups/manifests (see below). |
-| `--setup`, `--from-source` | Linux only: install Quest 3 host deps / build from source. On Windows these are not needed. |
+| `--setup`, `--from-source` | Linux only: install host deps (in the prebuilt Linux binary: downloads Google platform-tools `adb`/`fastboot` into `~/.local/share/Quest3Unlocker/platform-tools` and installs USB udev rules for Quest `2833` / fastboot `18d1`; in source mode also Python deps via a local venv). `--from-source` builds `android-tools` from source instead of using the prebuilt platform-tools. On Windows these are not needed. |
 | `--version` | Print version. |
 
 ### Where logs and backups go
@@ -138,7 +149,8 @@ GoshaByte/Quest3Unlocker/
   README.md
   THIRD_PARTY_NOTICES.md
   requirements-build.txt
-  build.py                       extracts both engine zips, applies integration patches, runs PyInstaller
+  build.py                       extracts both engine zips, applies integration patches, runs PyInstaller (Windows exe / Linux ELF)
+  questunlocker.sh               Linux/macOS source-mode launcher (local .venv + deps + stage + run)
   sources/
     Quest3Unlocker-source.zip    Quest3Unlocker v1.0.2 (commit 46e87d6) + 28-build support (incl. 52345320035400520) and Cranberry/preload root integration
     Quest2Unlocker-source.zip    Quest2Unlocker source snapshot (engine + assets; 3 Quest 2 builds, root-mode bootstrap)
@@ -147,7 +159,8 @@ GoshaByte/Quest3Unlocker/
     common.py                    shared logger/tee, subprocess helper, adb/fastboot device probe + classifier
     selftest.py                  unified offline self-test (both engines + detection)
     assets/meta.ico              icon
-  dist/QuestUnlocker.exe         built single-file executable (gitignored)
+  dist/QuestUnlocker.exe         built single-file Windows executable (gitignored)
+  dist/QuestUnlocker-linux-x86_64  built single-file Linux ELF executable (gitignored)
 ```
 
 The two engines are kept as separate source zips (matching their upstream repos):
@@ -155,7 +168,7 @@ The two engines are kept as separate source zips (matching their upstream repos)
 - **Quest 3**: `sources/Quest3Unlocker-source.zip` is based on `GoshaByte/Quest3Unlocker` v1.0.2 (`46e87d6`, built from the `meewene` fork's hardening + Linux support) with 28-build support (per-build OTA vbmeta/syspatch data + runtime boot patching), Cranberry root integration for build `53145330044500520` by **Jamman101213**, and preload/IonStack root integration + OTA-derived syspatch/vbmeta data for build `52345320035400520`. It also carries the v2.4.0 fixes: `syspatch.json` block[2] return-branch/NUL fix for the 5243/5264-derived builds and locked OVR0 `0x14` baseline support (dynamic `base|1`/`base|3` targets). Its original unpacked tree remains browsable in this repository's git history (tag `1.0.2`).
 - **Quest 2**: `sources/Quest2Unlocker-source.zip` contains the complete Quest2Unlocker source (keymaster chain modules, prebuilt ARM64 helpers, stock hashes, selftest) with multi-build profiles (`52371960023100150`, `52371960030000150`) and root-mode bootstrap + profile `52242990024200150` (`work/root_lkm.py`, root/kallsyms symbol resolution in the live-chain modules).
 
-`build.py` extracts both zips into `build/unified/{quest3,quest2}`, renames the Q3/Q2 `main.py`/`selftest.py` modules to avoid collisions (`q3_cli.py`, `q3_selftest.py`, `q2_selftest.py`), patches `resource_root()` in both cores to use `Q3_RES`/`Q2_RES` env dirs (and `_MEIPASS/quest3|quest2` when frozen), copies the unified wrapper, and builds `dist/QuestUnlocker.exe` with PyInstaller (onefile, console). Engine `.py` files are bundled as data and imported at runtime; all stdlib modules they use are collected explicitly.
+`build.py` extracts both zips into `build/unified/{quest3,quest2}`, renames the Q3/Q2 `main.py`/`selftest.py` modules to avoid collisions (`q3_cli.py`, `q3_selftest.py`, `q2_selftest.py`), patches `resource_root()` in both cores to use `Q3_RES`/`Q2_RES` env dirs (and `_MEIPASS/quest3|quest2` when frozen), copies the unified wrapper, and builds a PyInstaller onefile console binary: `dist/QuestUnlocker.exe` on Windows, `dist/QuestUnlocker-linux-<arch>` (e.g. `QuestUnlocker-linux-x86_64`) on Linux. Engine `.py` files are bundled as data and imported at runtime; all stdlib modules they use are collected explicitly. On Linux the release workflow builds and `--check`-verifies the ELF binary on `ubuntu-latest`.
 
 ### Building from source
 
@@ -169,9 +182,17 @@ python build.py --stage-only
 python build\unified\main.py --check
 ```
 
+```bash
+# Linux (same steps; produces dist/QuestUnlocker-linux-x86_64)
+python3 -m pip install -r requirements-build.txt
+python3 build.py
+./dist/QuestUnlocker-linux-* --check --no-pause
+```
+
 ## Verification status
 
 - `QuestUnlocker.exe --check` passes in the built exe (and in source staging): unified engine trees, auto-detection classification (Quest 2/Quest 3 accepted, unknown/Quest Pro refused; wrapper build lists cross-checked against the engine registries), bundled adb/fastboot smoke test, Quest 3 host-deps/asset audit, **Quest 3 engine self-test (6 groups: assets, syspatch 28 builds incl. entry->cave, cave+0xfc return branch and cave NUL checks, 28 vbmeta images, ROP builders, OVR0 flag plan/validation for `0x14` and `0x1c` baselines)**, **Quest 2 engine self-test (12 groups: 67 asset hashes, per-build profile assets for `52371960023100150`, `52371960030000150` and root-mode `52242990024200150`, stock partition + vbmeta flags=3 image pins, PTBL BTMK lookup (LBA 12/780/ambiguous), Keymaster command table/k3rw pins, ROP guards, OVR0 diff gates + 64GB/128GB/256GB + critical-upgrade targets, 0x203 single-write window, gate accept/refuse matrix for all 3 builds, mocked unlock/critical-upgrade/fix-recovery(+wipe)/restore orchestration + Quest 3 refusal, stock/flags3 upgrade partition verification + fastboot critical-state checks, read-only `fastboot_diagnostic` getvar/oem dump, root-mode `su`/kallsyms/`lkm_loader` bootstrap)**.
+- **Linux port (v2.5.0)**: the release workflow now also runs a `linux` job on `ubuntu-latest` that installs Google platform-tools, runs the source-mode `--check`, builds `QuestUnlocker-linux-x86_64` with PyInstaller (onefile ELF) and verifies the built binary with `--check` before it is attached to the same GitHub Release as the Windows exe. Wrapper `find_tool()` on Linux checks `Q3_ADB`/`Q2_ADB`/`Q3_FASTBOOT`/`Q2_FASTBOOT` overrides, `PATH`, platform-tools installed by `--setup` under `$XDG_DATA_HOME/Quest{3,2}Unlocker/platform-tools` and common Android SDK paths, and the wrapper prepends the resolved `adb`/`fastboot` directories to `PATH` so the Quest 2 engine's `adb`/`fastboot` subprocesses use them too. `questunlocker.sh` provides one-command Linux/macOS source mode (venv + deps + stage + run). The prebuilt Linux binary needs a glibc >= 2.28 host (Ubuntu 20.04+, Debian 10+, Fedora 30+).
 - Quest 3 engine: upstream 1.0.2 code plus Cranberry root integration for build `53145330044500520` (Windows), 27-build support, and build `52345320035400520` support (OTA `q3_52345320035400520.zip`: keymaster LOAD segments and the libqsee/command-manager segments used by the ROP chain are byte-identical to the 5314 build; boot/vbmeta/vbmeta_system/system are build-specific; per-build vbmeta + syspatch data bundled and host-side runtime boot patching added; preload/IonStack root assets from the build folder bundled for automatic root). Cranberry is runtime-only and was verified upstream on `53145330044500520`; the 52345320035400520 build's runtime boot-patch/syspatch data and preload root integration are verified offline/static in this build (no headset attached). `q3boot` was verified against the stock boot image from the 52345320035400520 OTA (stock SHA-256, 5-byte ramdisk patch, `inspect_boot_image` markers), and the build's reconstructed 4-block `/system` patch matches the pinned final system SHA-256 (`7fe900fe...`). v2.4.0 fixes: issue #27 (`syspatch.json` block[2] return branch at `cave+0xfc` now targets the `init` block entry - the old branch jumped past the `init_fbe_ses` string to the NUL terminator - for the 5243/5264-derived builds, and the stray NUL at `cave+0x11c` is removed; affected pinned final hashes cleared so they are recomputed; all 28 builds re-verified in `--check`) and issues #22/#28/#29 (OVR0 `0x14` locked baseline accepted and handled like Quest 2 256GB: `0x14/0x15/0x17` valid, targets derived as `base|1`/`base|3`; `0x16/0x1e` rejected).
 - Quest 2 engine chain was live-proven separately (read-only Phase 1 baseline + Phase 2A unlock write on a retail Quest 2 build `52371960023100150`); the vbmeta `flags=3` boot fix follows the live-proven Quest 2 recipe, and the 256GB (`0x14 -> 0x17`) + critical-unlock (`| 0x03`) support comes from PR #17 by **URFAVF3MBOY**. Field testing showed old locked-state userdata cannot be decrypted after a first-time unlock, so first-time unlock factory-resets `metadata`/`userdata`/`vision` like Quest 3 and `--fix-recovery --wipe-data` handles headsets unlocked by older versions. The wipe-based, 256GB and critical-upgrade paths are offline/mock verified only in this build. Build `52242990024200150` support comes from PR #23: `--check` validates its stock hashes, vbmeta flags=3 images and build-matched `k3rw` module; on a connected rooted build `52242990024200150` headset (Linux, existing root, kernel `4.19.325-cip128-st12-g49638c7a8637`) the full read-only Phase 1 chain (Keymaster `0x10B` DER bootstrap -> GOT patch -> native `0x202` OVR0 read + SG_IO cross-check, byte-exact, zero RPMB writes, GOT restored) was run successfully; Phase 2A write/fastboot/wipe remains offline/mock-verified only for this build. Linux source mode for both engines, root-mode bootstrap (existing `su` + `/proc/kallsyms` symbols, no uinput temp-root) and platform-appropriate adb/fastboot handling come from PR #23 and PR #25. No Quest 2 or Quest 3 is attached while building this combined wrapper, so run one supervised unlock per headset model before wide public announcement.
 - **64GB Quest 2 (build `52371960023100150`) field-verified**: read-only Phase 1 baseline capture on a retail launch-model 64GB unit confirmed `OVR0` byte8 `0x1C`, byte-identical to the 128GB baseline (OVR0 byte8 has no storage-capacity bit - see `q2core.py`). A full live run (Phase 1 + Phase 2A `0x203` critical-unlock write + fastboot verification + vbmeta `flags=3` boot fix + `--fix-recovery --wipe-data`) completed successfully end-to-end, reaching `Device unlocked: true` / `Device critical unlocked: true` and a fully booted, decrypted Android with `ro.boot.flash.locked=0` / `verifiedbootstate=orange`. `KNOWN_LOCKED_BYTE8`/docs updated to label `0x1C` as 64GB/128GB.

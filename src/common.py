@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "2.4.1"
+VERSION = "2.5.0"
 
 Q3_BUILDS = (
     "52433670017700520", "52433670023300520", "52433670026500520", "52433670028200520",
@@ -178,13 +178,59 @@ def run_process(cmd, timeout=30.0, stdin_bytes=None):
 
 
 def find_tool(res, name):
-    """Locate bundled adb/fastboot on Windows, or system adb/fastboot on Linux/macOS."""
+    """Locate bundled adb/fastboot on Windows, or host adb/fastboot on Linux/macOS.
+
+    Linux lookup order: Q3_<TOOL>/Q2_<TOOL> env override, PATH, Google platform-tools
+    installed by `--setup` into the Quest data dir (~/.local/share/Quest*Unlocker/platform-tools),
+    then common Android SDK / distro locations.
+    """
     if os.name == "nt":
         for sub in ("quest3", "quest2"):
             p = os.path.join(res, sub, "assets", "bin", name + ".exe")
             if os.path.isfile(p):
                 return p
-    return shutil.which(name)
+        return shutil.which(name)
+    for key in ("Q3_" + name.upper(), "Q2_" + name.upper()):
+        v = os.environ.get(key)
+        if v and os.path.isfile(v) and os.access(v, os.X_OK):
+            return v
+    w = shutil.which(name)
+    if w:
+        return w
+    home = os.path.expanduser("~")
+    xdg = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+    cands = [os.path.join(xdg, app, "platform-tools", name)
+             for app in ("Quest3Unlocker", "Quest2Unlocker", "QuestUnlocker")]
+    cands += [
+        os.path.join(home, "Android", "Sdk", "platform-tools", name),
+        os.path.join(home, "Android", "platform-tools", name),
+        os.path.join("/usr/local/bin", name),
+        os.path.join("/usr/bin", name),
+    ]
+    for p in cands:
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def ensure_host_tools_on_path(res):
+    """Prepend the directories of resolved adb/fastboot to PATH.
+
+    The engine work modules spawn bare `adb`/`fastboot` commands, so tools that
+    find_tool() located outside PATH (e.g. --setup's platform-tools dir) must also
+    be reachable by name. Returns (adb_path, fastboot_path).
+    """
+    found = {}
+    for name in ("adb", "fastboot"):
+        p = find_tool(res, name)
+        found[name] = p
+        if not p:
+            continue
+        d = os.path.dirname(os.path.abspath(p))
+        parts = os.environ.get("PATH", "").split(os.pathsep)
+        if d not in parts:
+            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+    return found["adb"], found["fastboot"]
 
 
 def list_adb(adb_exe):

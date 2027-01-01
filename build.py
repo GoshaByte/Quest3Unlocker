@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build dist/QuestUnlocker.exe from the two engine source zips in sources/.
+"""Build dist/QuestUnlocker.exe (Windows) or dist/QuestUnlocker-linux-<arch> (Linux) from the two engine source zips.
 
 Repository layout:
   sources/Quest3Unlocker-source.zip   snapshot of GoshaByte/Quest3Unlocker (v1.0.2, commit 46e87d6)
@@ -10,10 +10,12 @@ build.py:
   1. extracts both zips into build/unified/{quest3,quest2}
   2. applies the small integration renames/patches so both engines live side by side
   3. copies the unified wrapper (main.py / common.py / selftest.py)
-  4. runs PyInstaller (one-file console exe) -> dist/QuestUnlocker.exe
+  4. runs PyInstaller (one-file console binary)
+       Windows -> dist/QuestUnlocker.exe
+       Linux   -> dist/QuestUnlocker-linux-x86_64 (same PyInstaller onefile build, ELF)
 
 Usage:
-  python build.py                # stage + build exe
+  python build.py                # stage + build
   python build.py --stage-only   # stage build/unified/ only
   python build/unified/main.py --check   # source-mode self-test after staging
 """
@@ -21,6 +23,7 @@ import argparse
 import ast
 import importlib.util
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -176,6 +179,16 @@ def _stdlib_hidden_imports(unified):
     return out
 
 
+def artifact_name():
+    """Release artifact file name for the host platform."""
+    if os.name == "nt":
+        return "QuestUnlocker.exe"
+    mach = (platform.machine() or "x86_64").lower()
+    if mach in ("amd64", "x64"):
+        mach = "x86_64"
+    return "QuestUnlocker-linux-%s" % mach
+
+
 def build(unified):
     try:
         import PyInstaller  # noqa: F401
@@ -183,11 +196,13 @@ def build(unified):
         raise SystemExit("PyInstaller is not installed. Run: %s -m pip install -r requirements-build.txt" % sys.executable)
     sep = ";" if os.name == "nt" else ":"
     hidden = _stdlib_hidden_imports(unified)
+    art = artifact_name()
+    pyi_name = art[:-4] if art.lower().endswith(".exe") else art
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean",
         "--onefile", "--console",
-        "--name", "QuestUnlocker",
+        "--name", pyi_name,
         "--distpath", DIST,
         "--workpath", os.path.join(BUILD, "pyinstaller"),
         "--specpath", os.path.join(BUILD, "pyinstaller"),
@@ -212,9 +227,11 @@ def build(unified):
     print("Hidden stdlib imports: %d" % len(hidden), flush=True)
     print("Running:", " ".join(cmd), flush=True)
     subprocess.check_call(cmd)
-    exe = os.path.join(DIST, "QuestUnlocker.exe" if os.name == "nt" else "QuestUnlocker")
+    exe = os.path.join(DIST, art)
     if not os.path.exists(exe):
         raise SystemExit("build failed: %s not found" % exe)
+    if os.name != "nt":
+        os.chmod(exe, 0o755)
     print("\nBuilt %s (%d bytes)" % (exe, os.path.getsize(exe)), flush=True)
 
 
