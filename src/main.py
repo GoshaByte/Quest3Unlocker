@@ -274,12 +274,25 @@ def run_quest2_branch(res, serial, args, log):
         try:
             log("")
             log("[*] Diagnostic snapshot (no changes):")
-            info = q2core.collect_info(dev)
-            q2core.print_device_report(log, info)
-            verdict = q2core.evaluate_gate(info)
-            log("    gate: ok=%s state=%s problems=%s" % (verdict["ok"], verdict["state"], verdict["problems"]))
-            if verdict["state"] in ("locked", "unlocked") and verdict["ok"]:
-                q2core.sg_read_ovr0_diagnostic(dev, log)
+            in_fastboot = False
+            try:
+                in_fastboot = dev.serial in q2core.list_fastboot(dev.fastboot_exe)
+            except Exception:
+                pass
+            if in_fastboot:
+                log("    Headset is in FASTBOOT/bootloader mode right now. adb cannot see a device that")
+                log("    is sitting in fastboot, so every Android property below would read blank and")
+                log("    look like the headset is unrecognized - it is NOT damaged or bricked, it is just")
+                log("    not booted into Android yet. Reading live fastboot state instead (read-only):")
+                q2core.fastboot_verify(dev, expect_unlocked=False, out_dir=os.path.join(data_dir, "diag_fastboot"),
+                                       log=log, expect_critical=None)
+            else:
+                info = q2core.collect_info(dev)
+                q2core.print_device_report(log, info)
+                verdict = q2core.evaluate_gate(info)
+                log("    gate: ok=%s state=%s problems=%s" % (verdict["ok"], verdict["state"], verdict["problems"]))
+                if verdict["state"] in ("locked", "unlocked") and verdict["ok"]:
+                    q2core.sg_read_ovr0_diagnostic(dev, log)
         except Exception as de:
             log("    diagnostics unavailable: %s" % de)
         raise
