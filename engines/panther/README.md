@@ -71,8 +71,9 @@ and `Device critical unlocked: true`.
 `panther` build `4183210031400610` requires a temporary root shell to run
 `cc_passthrough` and `rpmb_dump` as root. Verified on-device with BUFFTER /
 PryanikQuestROOT (`wq7x_kprobe` KASLR leak + `wq7x_run` CVE-2026-52910).
-Push `/data/local/tmp/{cc_passthrough,rpmb_dump}` before each run; root is
-per-boot and `/data/local/tmp` payloads persist across reboots.
+Push `/data/local/tmp/{cc_passthrough,rpmb_dump}` before each run (QuestUnlocker
+v2.8.1+ pushes the bundled copies automatically before launching the engine); root
+is per-boot and `/data/local/tmp` payloads persist across reboots.
 
 ## Verification on physical hardware
 
@@ -95,6 +96,15 @@ Both `panther_bypass_unlock.py` and `panther_relock.py` now detect the working s
 check, the `rpmb_dump` capture and the `cc_passthrough` start. On a stock-hash mismatch
 the error now includes the detected root style, exit code and raw output instead of only
 `None != <hash>`, and `[+] root shell: <style> <candidate>` is logged after detection.
+
+## Connection handling (v2.8.1)
+
+After starting `cc_passthrough` the engine forwards TCP 39527 and retries the
+`TcpIkm` hello for up to ~10 s. If it never answers, the error lists
+`/data/local/tmp/cc_passthrough` + `rpmb_dump`, the tail of `cc_pt_stdout.log` and
+`ps -A | grep cc_passthrough` instead of a bare `TCP EOF` traceback. The wrapper
+(`QuestUnlocker`) also pushes the bundled `cc_passthrough`/`rpmb_dump` binaries to
+`/data/local/tmp` before every Quest 3S unlock or `--panther-relock` run.
 
 ## Limitations / safety
 

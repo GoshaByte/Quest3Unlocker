@@ -264,8 +264,33 @@ def _run_panther_child():
     return 0
 
 
+def _q3s_push_device_tools(res, serial, log):
+    """Push the bundled cc_passthrough + rpmb_dump helpers to /data/local/tmp for the panther engine."""
+    adb_exe = common.find_tool(res, "adb")
+    if not adb_exe:
+        log("[!] adb not found - cannot push cc_passthrough/rpmb_dump for the Quest 3S engine.")
+        return
+    dev_dir = os.path.join(res, "quest3", "assets", "device")
+    base = [adb_exe] + (["-s", serial] if serial else [])
+    pushed = []
+    for name in ("cc_passthrough", "rpmb_dump"):
+        local = os.path.join(dev_dir, name)
+        if not os.path.isfile(local):
+            log("[!] bundled Quest 3 helper missing (%s) - the Quest 3S engine needs /data/local/tmp/%s" % (local, name))
+            continue
+        rc, out, err = common.run_process(base + ["push", local, "/data/local/tmp/" + name], timeout=60)
+        if rc == 0:
+            pushed.append(name)
+        else:
+            log("[!] Could not push %s to /data/local/tmp: %s" % (name, ((out or "") + (err or "")).strip()[:200]))
+    if pushed:
+        common.run_process(base + ["shell", "chmod 755 /data/local/tmp/cc_passthrough /data/local/tmp/rpmb_dump"], timeout=20)
+        log("[*] Pushed bundled helper(s) to /data/local/tmp: %s" % ", ".join(pushed))
+
+
 def run_quest3s_branch(res, serial, args, log):
     action = "relock" if getattr(args, "panther_relock", False) else "unlock"
+    _q3s_push_device_tools(res, serial, log)
     env = dict(os.environ)
     env["QUESTUNLOCKER_PANTHER_CHILD"] = action
     if serial:
