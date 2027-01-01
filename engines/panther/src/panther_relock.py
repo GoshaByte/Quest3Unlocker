@@ -12,6 +12,7 @@ a factory wipe (metadata/userdata/vision/misc) is normally required afterwards.
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -42,6 +43,66 @@ def adb(serial, *args):
     return subprocess.check_output(cmd + list(args), text=True).strip()
 
 
+SU_CANDIDATES = ('su', '/system/bin/su', '/system/xbin/su', '/data/local/tmp/su', '/debug_ramdisk/su')
+_SU_CACHE = {}
+
+
+def _adb_sh(serial, args, stdin_text=None, timeout=60):
+    """Run adb shell args, returning (rc, stdout, stderr); never raises on exit code."""
+    cmd = ['adb']
+    if serial:
+        cmd += ['-s', serial]
+    cmd += ['shell'] + list(args)
+    try:
+        r = subprocess.run(cmd, input=stdin_text, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           text=True, timeout=timeout)
+        return r.returncode, (r.stdout or ''), (r.stderr or '')
+    except Exception as e:
+        return -1, '', repr(e)
+
+
+def detect_su(serial):
+    """Find how this root provider exposes uid=0 (su -c, interactive su, su -c sh, su 0, root adbd)."""
+    key = serial or ''
+    if key in _SU_CACHE:
+        return _SU_CACHE[key]
+    info = None
+    rc, out, err = _adb_sh(serial, ['id'])
+    if 'uid=0' in out:
+        info = {'style': 'shell', 'cand': None}
+    if info is None:
+        for cand in SU_CANDIDATES:
+            for style, args, stdin in (
+                ('cand_c', ['%s -c id' % cand], None),
+                ('cand_sh', ['%s -c /system/bin/sh' % cand], 'id\nexit\n'),
+                ('cand_interactive', [cand], 'id\nexit\n'),
+                ('cand_user0', ['%s 0 id' % cand], None),
+            ):
+                rc, out, err = _adb_sh(serial, args, stdin_text=stdin, timeout=15)
+                if 'uid=0' in out:
+                    info = {'style': style, 'cand': cand}
+                    break
+            if info is not None:
+                break
+    _SU_CACHE[key] = info
+    return info
+
+
+def root_sh(serial, cmd, timeout=60):
+    """Run a shell command as root via the detected su style; returns (rc, stdout, stderr)."""
+    info = detect_su(serial) or {'style': 'cand_c', 'cand': 'su'}
+    style = info['style']
+    cand = info.get('cand') or 'su'
+    if style == 'shell':
+        return _adb_sh(serial, [cmd], timeout=timeout)
+    if style == 'cand_c':
+        return _adb_sh(serial, ['%s -c %s' % (cand, shlex.quote(cmd))], timeout=timeout)
+    if style == 'cand_user0':
+        return _adb_sh(serial, ['%s 0 /system/bin/sh -c %s' % (cand, shlex.quote(cmd))], timeout=timeout)
+    prefix = cand if style == 'cand_interactive' else '%s -c /system/bin/sh' % cand
+    return _adb_sh(serial, [prefix], stdin_text=cmd.rstrip('\n') + '\nexit\n', timeout=timeout)
+
+
 def detect_serial():
     env = os.environ.get('ANDROID_SERIAL')
     if env:
@@ -69,9 +130,16 @@ def preflight(serial):
     assert slot in ('_a', '_b'), 'unexpected slot %r' % slot
     assert prop('ro.boot.flash.locked') == '0', 'not unlocked'
     assert prop('ro.boot.verifiedbootstate') == 'orange', 'not orange'
-    out = adb(serial, 'shell', 'su -c ' + repr(
-        'sha256sum /dev/block/by-name/boot%s /dev/block/by-name/vbmeta%s /dev/block/mapper/system%s'
-        % (slot, slot, slot)))
+    root = detect_su(serial)
+    if root is None:
+        raise RuntimeError('no usable root shell found (tried %s via "su -c", interactive su, '
+                           '"su -c /system/bin/sh" and "su 0"); establish a root shell first'
+                           % ', '.join(SU_CANDIDATES))
+    print('[+] root shell: %s%s' % (root['style'], ' ' + root['cand'] if root.get('cand') else ''),
+          flush=True)
+    rc, rout, rerr = root_sh(serial, 'sha256sum /dev/block/by-name/boot%s /dev/block/by-name/vbmeta%s '
+                             '/dev/block/mapper/system%s' % (slot, slot, slot))
+    out = (rout or '') + ('\n' + rerr if (rerr or '').strip() else '')
     hashes = {}
     for line in out.splitlines():
         parts = line.split()
@@ -81,14 +149,14 @@ def preflight(serial):
     expected = load_expected()
     for part, want in expected.items():
         if hashes.get(part) != want:
-            raise RuntimeError('stock hash mismatch for %s - refusing to relock non-stock device' % part)
+            raise RuntimeError('stock hash mismatch for %s (root style %s, rc=%s; raw output: %r)'
+                               % (part, root['style'], rc, out[:600]))
     print('[+] preflight OK: panther %s slot %s stock boot/vbmeta/system, unlocked/orange'
           % (BUILD, slot), flush=True)
 
 
 def dump_fn(serial):
-    adb(serial, 'shell', 'su -c ' + repr(
-        'rm -f /data/local/tmp/rpmb_dump.bin; /data/local/tmp/rpmb_dump 8192 >/dev/null 2>&1'))
+    root_sh(serial, 'rm -f /data/local/tmp/rpmb_dump.bin; /data/local/tmp/rpmb_dump 8192 >/dev/null 2>&1')
     dst = os.path.join(TMP, 'rpmb_dump_relock.bin')
     os.makedirs(TMP, exist_ok=True)
     subprocess.check_call(['adb', '-s', serial, 'pull', '/data/local/tmp/rpmb_dump.bin', dst],
@@ -104,9 +172,8 @@ def main():
     print('[*] target device: %s' % serial, flush=True)
     preflight(serial)
     rop_unlock.init_tw('./tw')
-    adb(serial, 'shell', 'su -c ' + repr(
-        'pkill -x cc_passthrough 2>/dev/null; sleep 0.3; setsid /data/local/tmp/cc_passthrough %d '
-        '>/data/local/tmp/cc_pt_stdout.log 2>&1 < /dev/null &' % PORT))
+    root_sh(serial, 'pkill -x cc_passthrough 2>/dev/null; sleep 0.3; setsid /data/local/tmp/cc_passthrough %d '
+            '>/data/local/tmp/cc_pt_stdout.log 2>&1 < /dev/null &' % PORT)
     time.sleep(2)
     subprocess.check_call(['adb', '-s', serial, 'forward', 'tcp:%d' % PORT, 'tcp:%d' % PORT])
     tcp = rop_unlock.TcpIkm(port=PORT)

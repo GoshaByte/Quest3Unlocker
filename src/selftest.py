@@ -188,7 +188,8 @@ def run_check(res, log=print):
     _require("PANTHER_SELFTEST_OK" in pp.stdout
              and ("code_1acbc=" + PANTHER_KM_CODE_1ACBC) in pp.stdout
              and "count_off=0x9f8" in pp.stdout and "unlock_bits=0x3" in pp.stdout
-             and ("build=" + common.Q3S_BUILD) in pp.stdout,
+             and ("build=" + common.Q3S_BUILD) in pp.stdout
+             and "su_helpers=ok" in pp.stdout,
              "Quest 3S (panther) engine selftest output mismatch: %r" % ((pp.stdout or "")[-300:],))
     log("[ok] Quest 3S (panther) engine bundle: standalone modules, tw/keymaster data, OVR0 pins (code@0x1acbc, count +0x9f8, state bits 0x03)")
 

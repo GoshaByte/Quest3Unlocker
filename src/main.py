@@ -236,7 +236,11 @@ def _run_panther_child():
             raise SystemExit("panther stock-hash table malformed: %r" % (exp,))
         if pu.BUILD != pr.BUILD:
             raise SystemExit("panther engine build mismatch: %r vs %r" % (pu.BUILD, pr.BUILD))
-        print("PANTHER_SELFTEST_OK code_1acbc=%s count_off=%#x unlock_bits=%#x build=%s" % (
+        for _m in (pu, pr):
+            for _fn in ("detect_su", "root_sh"):
+                if not callable(getattr(_m, _fn, None)):
+                    raise SystemExit("panther engine missing root helper %s.%s" % (_m.__name__, _fn))
+        print("PANTHER_SELFTEST_OK code_1acbc=%s count_off=%#x unlock_bits=%#x build=%s su_helpers=ok" % (
             code, ru.COUNT_OFF, ru.STATE_UNLOCK_BITS, pu.BUILD), flush=True)
         return 0
     modname = "panther_relock" if action == "relock" else "panther_bypass_unlock"

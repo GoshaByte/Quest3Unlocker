@@ -67,6 +67,17 @@ per-boot and `/data/local/tmp` payloads persist across reboots.
 - Stock `boot_a`, `vbmeta_a`, `system_a`, `abl`, `xbl`, `tz`, `hyp`, `devinfo`
   untouched. Reversibility confirmed via `panther_relock.py`.
 
+## Root shell handling (v2.7.1)
+
+Root providers expose `su` differently (Magisk-style `su -c`, interactive `su` on stdin,
+`su -c /system/bin/sh`, AOSP-style `su 0`, a root adbd, or a `su` binary only at
+`/system/bin/su`, `/system/xbin/su`, `/data/local/tmp/su` or `/debug_ramdisk/su`).
+Both `panther_bypass_unlock.py` and `panther_relock.py` now detect the working style once
+(`detect_su`) and run every root command through it (`root_sh`): the preflight stock-hash
+check, the `rpmb_dump` capture and the `cc_passthrough` start. On a stock-hash mismatch
+the error now includes the detected root style, exit code and raw output instead of only
+`None != <hash>`, and `[+] root shell: <style> <candidate>` is logged after detection.
+
 ## Limitations / safety
 
 - Build-locked to `4183210031400610` (keymaster64/TZ code identity is checked
