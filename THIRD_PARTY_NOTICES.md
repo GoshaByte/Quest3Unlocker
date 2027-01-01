@@ -3,7 +3,7 @@
 QuestUnlocker is a unified wrapper around two engines, each kept as a source zip in `sources/`:
 
 - `sources/Quest3Unlocker-source.zip` - based on **GoshaByte/Quest3Unlocker** v1.0.2 (https://github.com/GoshaByte/Quest3Unlocker), whose 1.0.2 source was hardened by **meewene** (https://github.com/meewene/Quest3Unlocker), plus 28-build support (incl. build `52345320035400520` from PR #21 by **Redroadsl**, with bundled preload/IonStack root assets), bundled **Cranberry-Quest-3-Root** by **Jamman101213**, and the v2.4.0 `syspatch.json`/OVR0 `0x14` fixes. All upstream attribution and notices are preserved in that zip (see its `THIRD_PARTY_NOTICES.md`).
-- `sources/Quest2Unlocker-source.zip` - Quest2Unlocker source (Keymaster64 chain modules, prebuilt ARM64 helpers, stock hashes, selftest), with multi-build profiles, root-mode bootstrap (PR #23 by **meeyao**, PR #25 by **ajglas**) and build `52242990024200150` support.
+- `sources/Quest2Unlocker-source.zip` - Quest2Unlocker source (Keymaster64 chain modules, prebuilt ARM64 helpers, stock hashes, selftest), with multi-build profiles, root-mode bootstrap (PR #23 by **meeyao**, PR #25 by **ajglas**), build `52242990024200150` support, and 64GB Quest 2 field-verification + read-only fastboot diagnostics (PR #30 by **niko-tar-gz**).
 
 Both engines bundle unmodified third-party binaries/data and use third-party libraries. They remain under their own upstream licenses and are not covered by any license that may be applied to the QuestUnlocker wrapper code.
 

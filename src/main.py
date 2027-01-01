@@ -284,8 +284,7 @@ def run_quest2_branch(res, serial, args, log):
                 log("    is sitting in fastboot, so every Android property below would read blank and")
                 log("    look like the headset is unrecognized - it is NOT damaged or bricked, it is just")
                 log("    not booted into Android yet. Reading live fastboot state instead (read-only):")
-                q2core.fastboot_verify(dev, expect_unlocked=False, out_dir=os.path.join(data_dir, "diag_fastboot"),
-                                       log=log, expect_critical=None)
+                q2core.fastboot_diagnostic(dev, log, out_dir=os.path.join(data_dir, "diag_fastboot"))
             else:
                 info = q2core.collect_info(dev)
                 q2core.print_device_report(log, info)
