@@ -189,6 +189,8 @@ def _status_q3(props, log):
         log("    [note] Build 53145330044500520 uses bundled Cranberry runtime root on Windows; on Linux it needs pre-existing root.")
     elif build == "52345320035400520":
         log("    [note] Build 52345320035400520 uses the bundled preload/IonStack temporary root when root is not already present.")
+    elif build == "53145330047400520":
+        log("    [note] Build 53145330047400520 requires pre-existing root (for example exegol) before unlock.")
     else:
         log("    [note] This build has no bundled automatic root; pre-existing root (uid=0/su) is required.")
     if state == "locked":
