@@ -1,6 +1,9 @@
-"""Offline self-test for QuestUnlocker (unified Quest 3 + Quest 2 engines + auto-detection)."""
+"""Offline self-test for QuestUnlocker (unified Quest 3 + Quest 2 + Quest 3S/panther engines + auto-detection)."""
 import os
 import sys
+
+# Expected panther keymaster64 code bytes at 0x1acbc (SUB_READ_BTMK) in tw/bootchain_5314/keymaster_b.img.
+PANTHER_KM_CODE_1ACBC = "fd7bbfa9fd030091c80100d008216f39"
 
 
 def _require(cond, msg):
@@ -14,6 +17,9 @@ def run_check(res, log=print):
     engines = common.prepare_engines(res)
     q3 = engines["quest3"]
     q2 = engines["quest2"]
+    panther = os.path.join(res, "panther")
+    if not os.path.isdir(panther) and os.path.isdir(os.path.join(res, "engines", "panther", "src")):
+        panther = os.path.join(res, "engines", "panther", "src")
     for rel in ("unlock_core.py", "q3_cli.py", "q3_selftest.py", "q3boot.py", "rop_unlock.py", "linux_env.py",
                 "tw/bootchain_5314/keymaster_b.img", "assets/syspatch.json", "assets/q3_builds.json",
                 "assets/images/manifest.json", "assets/bin/adb.exe",
@@ -38,15 +44,35 @@ def run_check(res, log=print):
                 "assets/vbmeta_52242990024200150/vbmeta_vendor.img"):
         p = os.path.join(q2, *rel.split("/"))
         _require(os.path.exists(p), "missing Quest 2 engine file: " + rel)
-    log("[ok] unified engine trees present (Quest 3 1.0.2 + Quest 2)")
+    for rel in ("panther_bypass_unlock.py", "panther_relock.py", "rop_unlock.py",
+                "assets/q3_builds.json",
+                "tw/__init__.py", "tw/_q3paths.py", "tw/rop_compose.py", "tw/ovr_rop_chains.py",
+                "tw/km_uc.py", "tw/lq_stage0_chain.py", "tw/libqsee_rt.py", "tw/leak_lib.py",
+                "tw/bootchain_5314/keymaster_b.img", "tw/bootchain_5314/tz_b.img",
+                "tw/km_words.json", "tw/libqsee_words.json", "tw/tz_libs_syms.json",
+                "tw/template_kb_cache.bin"):
+        p = os.path.join(panther, *rel.split("/"))
+        _require(os.path.exists(p), "missing Quest 3S (panther) engine file: " + rel)
+    log("[ok] unified engine trees present (Quest 3 1.0.2 + Quest 2 + Quest 3S/panther)")
 
     # Auto-detection classification
     q3_props = {"ro.product.model": "Quest 3", "ro.product.device": "eureka",
                 "ro.boot.hardware": "eureka", "ro.build.version.incremental": "53145330044500520"}
     q2_props = {"ro.product.model": "Quest 2", "ro.product.device": "hollywood",
                 "ro.boot.hardware": "hollywood", "ro.build.version.incremental": "52371960030000150"}
+    q3s_props = {"ro.product.model": "Quest 3S", "ro.product.device": "panther",
+                 "ro.boot.hardware": "panther", "ro.build.version.incremental": common.Q3S_BUILD}
     _require(common.classify_props(q3_props) == "quest3", "classify_props did not detect Quest 3")
     _require(common.classify_props(q2_props) == "quest2", "classify_props did not detect Quest 2")
+    _require(common.classify_props(q3s_props) == "quest3s", "classify_props did not detect Quest 3S (panther)")
+    _require(common.classify_props({"ro.product.model": "Quest 3S", "ro.product.device": "panther"}) == "quest3s",
+             "classify_props Quest 3S model fallback failed")
+    _require(common.classify_props({"ro.product.device": "panther"}) == "quest3s",
+             "classify_props panther device fallback failed")
+    _require(common.classify_props({"cmdline": "androidboot.hardware=panther"}) == "quest3s",
+             "classify_props panther cmdline fallback failed")
+    _require(common.classify_props({"ro.product.model": "Quest 3S"}) == "quest3s",
+             "Quest 3S model must not be misclassified as Quest 3 (substring clash)")
     for _qb in common.Q2_BUILDS:
         _qp = dict(q2_props, **{"ro.build.version.incremental": _qb})
         _require(common.classify_props(_qp) == "quest2",
@@ -74,7 +100,7 @@ def run_check(res, log=print):
     _require(parsed.get("tainted") == "" and parsed.get("wifi_on") == "1"
              and common.classify_props(parsed) == "quest2",
              "probe parser merged labels across empty lines: %r" % parsed)
-    log("[ok] auto-detection: Quest 2 (hollywood) / Quest 3 (eureka) accepted; unknown + Quest Pro refused; probe parsing safe on empty lines")
+    log("[ok] auto-detection: Quest 2 (hollywood) / Quest 3 (eureka) / Quest 3S (panther) accepted; unknown + Quest Pro refused; probe parsing safe on empty lines")
 
     # Wrapper build lists must stay in sync with the bundled engine registries
     import json as _json
@@ -87,7 +113,18 @@ def run_check(res, log=print):
     for _b in common.Q2_BUILDS:
         _require(common.Q2_KERNELS.get(_b) == q2profiles.get(_b)["kernel"],
                  "wrapper Q2 kernel for %s out of sync" % _b)
-    log("[ok] wrapper build registries in sync (Quest 3 %d builds, Quest 2 %d builds)" % (len(common.Q3_BUILDS), len(common.Q2_BUILDS)))
+    _pman = os.path.join(panther, "assets", "q3_builds.json")
+    import json as _json
+    _pbuilds = _json.load(open(_pman, encoding="utf-8"))["builds"]
+    _pe = _pbuilds.get(common.Q3S_BUILD)
+    _require(_pe is not None, "panther q3_builds.json missing build " + common.Q3S_BUILD)
+    for _k in ("boot_stock_sha256", "vbmeta_ota_sha256", "system_stock_sha256"):
+        _require(isinstance(_pe.get(_k), str) and len(_pe[_k]) == 64,
+                 "panther stock hash pin %s malformed" % _k)
+    _require(_pe.get("display_id") == common.Q3S_DISPLAY,
+             "panther q3_builds.json display mismatch: %r" % (_pe.get("display_id"),))
+    log("[ok] wrapper build registries in sync (Quest 3 %d builds, Quest 2 %d builds, Quest 3S %s)" % (
+        len(common.Q3_BUILDS), len(common.Q2_BUILDS), common.Q3S_BUILD))
 
     # Bundled (Windows) / system (Linux) adb/fastboot presence & smoke test
     adb_exe = common.find_tool(res, "adb")
@@ -131,6 +168,27 @@ def run_check(res, log=print):
     import q2_selftest
     q2_selftest.run_check(log)
     log("[ok] Quest 2 engine offline self-test passed")
+
+    # Quest 3S (panther) engine offline smoke test: run the bundled engine in its own process
+    # (same code path the wrapper uses for --status/--panther-relock/unlock) and verify its
+    # tw/keymaster data + OVR0 constants load inside this build (source tree or frozen exe).
+    import subprocess
+    penv = dict(os.environ)
+    penv["QUESTUNLOCKER_PANTHER_CHILD"] = "selftest"
+    pcmd = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.join(res, "main.py")]
+    try:
+        pp = subprocess.run(pcmd, env=penv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, timeout=180)
+    except Exception as e:
+        raise AssertionError("Quest 3S (panther) engine selftest failed to run: %r" % (e,))
+    _require(pp.returncode == 0, "Quest 3S (panther) engine selftest failed (rc=%s): %s %s" % (
+        pp.returncode, (pp.stdout or "")[-300:], (pp.stderr or "")[-300:]))
+    _require("PANTHER_SELFTEST_OK" in pp.stdout
+             and ("code_1acbc=" + PANTHER_KM_CODE_1ACBC) in pp.stdout
+             and "count_off=0x9f8" in pp.stdout and "unlock_bits=0x3" in pp.stdout
+             and ("build=" + common.Q3S_BUILD) in pp.stdout,
+             "Quest 3S (panther) engine selftest output mismatch: %r" % ((pp.stdout or "")[-300:],))
+    log("[ok] Quest 3S (panther) engine bundle: standalone modules, tw/keymaster data, OVR0 pins (code@0x1acbc, count +0x9f8, state bits 0x03)")
 
     log("[ok] unified self-test PASSED")
     return True

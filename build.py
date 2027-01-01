@@ -4,11 +4,12 @@
 Repository layout:
   sources/Quest3Unlocker-source.zip   snapshot of GoshaByte/Quest3Unlocker (v1.0.2, commit 46e87d6)
   sources/Quest2Unlocker-source.zip   Quest2Unlocker source snapshot
+  engines/panther/src/                Meta Quest 3S (panther) standalone critical-unlock engine
   src/main.py, src/common.py, src/selftest.py, src/assets/meta.ico   unified auto-detecting wrapper
 
 build.py:
-  1. extracts both zips into build/unified/{quest3,quest2}
-  2. applies the small integration renames/patches so both engines live side by side
+  1. extracts both zips into build/unified/{quest3,quest2} and copies the panther engine to build/unified/panther
+  2. applies the small integration renames/patches so all engines live side by side
   3. copies the unified wrapper (main.py / common.py / selftest.py)
   4. runs PyInstaller (one-file console binary)
        Windows -> dist/QuestUnlocker.exe
@@ -86,6 +87,12 @@ def stage():
     shutil.copytree(os.path.join(r3, "src"), os.path.join(UNIFIED, "quest3"))
     shutil.copytree(os.path.join(r2, "src"), os.path.join(UNIFIED, "quest2"))
 
+    # ---------------- Quest 3S (panther) engine (used unchanged) ----------------
+    panther_src = os.path.join(HERE, "engines", "panther", "src")
+    if not os.path.isdir(panther_src):
+        raise SystemExit("missing Quest 3S (panther) engine sources: %s" % panther_src)
+    shutil.copytree(panther_src, os.path.join(UNIFIED, "panther"))
+
     # ---------------- Quest 3 engine integration ----------------
     q3 = os.path.join(UNIFIED, "quest3")
     os.replace(os.path.join(q3, "selftest.py"), os.path.join(q3, "q3_selftest.py"))
@@ -146,7 +153,7 @@ def _stdlib_hidden_imports(unified):
     """Engine .py files are bundled as data (loaded dynamically), so explicitly collect every
     stdlib module they import (PyInstaller's static analysis cannot see them)."""
     names = set()
-    for eng in ("quest3", "quest2"):
+    for eng in ("quest3", "quest2", "panther"):
         for root, dirs, files in os.walk(os.path.join(unified, eng)):
             for fn in files:
                 if not fn.endswith(".py"):
@@ -217,6 +224,7 @@ def build(unified):
         "--exclude-module", "capstone",
         "--add-data", "%s%squest3" % (os.path.join(unified, "quest3"), sep),
         "--add-data", "%s%squest2" % (os.path.join(unified, "quest2"), sep),
+        "--add-data", "%s%spanther" % (os.path.join(unified, "panther"), sep),
     ]
     icon = os.path.join(SRC, "assets", "meta.ico")
     if os.name == "nt" and os.path.isfile(icon):

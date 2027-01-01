@@ -1,6 +1,6 @@
 # Third-party and redistribution notes
 
-QuestUnlocker is a unified wrapper around two engines, each kept as a source zip in `sources/`:
+QuestUnlocker is a unified wrapper around three engines: two kept as source zips in `sources/`, plus the Meta Quest 3S (panther) engine in `engines/panther/` (contributed in PR #31 by **SaltyGarb**):
 
 - `sources/Quest3Unlocker-source.zip` - based on **GoshaByte/Quest3Unlocker** v1.0.2 (https://github.com/GoshaByte/Quest3Unlocker), whose 1.0.2 source was hardened by **meewene** (https://github.com/meewene/Quest3Unlocker), plus 28-build support (incl. build `52345320035400520` from PR #21 by **Redroadsl**, with bundled preload/IonStack root assets), bundled **Cranberry-Quest-3-Root** by **Jamman101213**, and the v2.4.0 `syspatch.json`/OVR0 `0x14` fixes. All upstream attribution and notices are preserved in that zip (see its `THIRD_PARTY_NOTICES.md`).
 - `sources/Quest2Unlocker-source.zip` - Quest2Unlocker source (Keymaster64 chain modules, prebuilt ARM64 helpers, stock hashes, selftest), with multi-build profiles, root-mode bootstrap (PR #23 by **meeyao**, PR #25 by **ajglas**), build `52242990024200150` support, and 64GB Quest 2 field-verification + read-only fastboot diagnostics (PR #30 by **niko-tar-gz**).
@@ -34,9 +34,18 @@ Both engines bundle unmodified third-party binaries/data and use third-party lib
 | Python `cryptography` | runtime dependency (AES-ECB in `LiveKMPrims`) | https://cryptography.io - Apache-2.0 / BSD |
 | Python `pyelftools` (`elftools`) | runtime dependency (ELF symbol/table parsing) | https://github.com/eliben/pyelftools - Public Domain |
 
+## Quest 3S (panther) engine (`engines/panther/`, bundled into the exe/binary as `panther/`)
+
+| Component | Where | Upstream / license |
+| --- | --- | --- |
+| `panther_bypass_unlock.py`, `panther_relock.py`, `rop_unlock.py`, `tw/` modules | `engines/panther/src/` | Original code contributed in PR #31 by **SaltyGarb**; builds on the same keymaster64 ROP technique as Quest3Unlocker (GoshaByte) and the `meewene` hardening |
+| `tw/km_words.json`, `tw/libqsee_words.json`, `tw/tz_libs_syms.json`, `tw/template_kb_cache.bin` | `engines/panther/src/tw/` | Derived ROP symbol/gadget tables from Quest3Unlocker (same files as the Quest 3 engine) |
+| `tw/bootchain_5314/keymaster_b.img`, `tw/bootchain_5314/tz_b.img` | `engines/panther/src/tw/bootchain_5314/` | Signed Meta/Qualcomm firmware images from Quest 3S (panther) build `4183210031400610`, used on the PC only for LOAD-segment/code-offset verification |
+| `assets/q3_builds.json` | `engines/panther/src/assets/` | Build registry with panther build `4183210031400610` stock hashes |
+
 ## Unity / privacy notes
 
 - No author device serial number or author OVR0 baseline backup is bundled in either engine. Quest 2 baseline backups are created only from the connected headset's own RPMB.
-- Quest 2 flow makes no network connections, turns the headset's Wi-Fi off for the session, and does not contact Meta servers. Quest 3 flow uses the bundled Tiramisu, Cranberry (Windows; CVE-2026-98276 by Jamman101213) or preload/IonStack runtime root plus ADB/fastboot only, and makes no network connections.
+- Quest 2 flow makes no network connections, turns the headset's Wi-Fi off for the session, and does not contact Meta servers. Quest 3 flow uses the bundled Tiramisu, Cranberry (Windows; CVE-2026-98276 by Jamman101213) or preload/IonStack runtime root plus ADB/fastboot only, and makes no network connections. Quest 3S (panther) flow uses ADB/root (`su`) + `cc_passthrough`/`rpmb_dump` on the headset only, makes no network connections, and keeps its RPMB dumps in `<temp>/QuestUnlocker/panther_partitions`.
 - Linux source mode uses the host's own `adb`/`fastboot` from `PATH` (or `Q2_ADB`/`Q2_FASTBOOT`); the bundled Windows `.exe` copies are only used on Windows. Host Python dependencies (`cryptography`, `pyelftools`, `unicorn`, `lief`, `lz4`) are installed by the user via `requirements-build.txt` or `--setup`.
 - If you redistribute `QuestUnlocker.exe` or the source zips, keep the upstream license notices above.

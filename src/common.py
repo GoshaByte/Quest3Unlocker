@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 
 Q3_BUILDS = (
     "52433670017700520", "52433670023300520", "52433670026500520", "52433670028200520",
@@ -22,6 +22,13 @@ Q3_BUILDS = (
 Q3_MODEL = "Quest 3"
 Q3_CODENAME = "eureka"
 Q3_DISPLAY = "UP1A.231005.007.A1"
+
+# Meta Quest 3S (panther): standalone critical-unlock engine (engines/panther), build-locked.
+Q3S_BUILD = "4183210031400610"
+Q3S_MODEL = "Quest 3S"
+Q3S_CODENAME = "panther"
+Q3S_DISPLAY = "UP1A.231005.007.A1"
+Q3S_KERNEL = "5.10.252-ge3ce31dc3774"
 
 Q2_BUILD = "52371960030000150"
 Q2_BUILDS = ("52371960023100150", "52371960030000150", "52242990024200150")
@@ -369,11 +376,18 @@ def collect_props(adb_exe, serial, timeout=25):
 
 
 def classify_props(props):
-    """Classify a headset from Android properties: 'quest3', 'quest2', or None."""
+    """Classify a headset from Android properties: 'quest3s', 'quest3', 'quest2', or None.
+
+    Quest 3S (panther) is checked before Quest 3 because the model string "Quest 3S"
+    also contains the "quest 3" substring.
+    """
     model = (props.get("ro.product.model") or "").strip().lower()
     device = (props.get("ro.product.device") or "").strip().lower()
     hardware = (props.get("ro.boot.hardware") or props.get("ro.hardware") or "").strip().lower()
     cmdline = (props.get("cmdline") or "").lower()
+    if (device == "panther" or hardware == "panther" or "quest 3s" in model
+            or "androidboot.hardware=panther" in cmdline):
+        return "quest3s"
     if (device == "eureka" or hardware == "eureka" or "quest 3" in model
             or "androidboot.hardware=eureka" in cmdline):
         return "quest3"
@@ -392,10 +406,13 @@ def identify_fastboot(fb_exe, serial):
         rc, out, err = run_process([fb_exe, "-s", serial, "getvar", var], timeout=15)
         chunks.append(out + "\n" + err)
     low = "\n".join(chunks).lower()
+    has3s = "panther" in low or "quest 3s" in low
     has3 = "eureka" in low or "quest 3" in low
     has2 = "hollywood" in low or "quest 2" in low
-    if has3 and not has2:
+    if has3s and not has2:
+        return "quest3s"
+    if has3 and not has2 and not has3s:
         return "quest3"
-    if has2 and not has3:
+    if has2 and not has3 and not has3s:
         return "quest2"
     return None

@@ -2,10 +2,13 @@
 """QuestUnlocker - unified Meta Quest 2 + Meta Quest 3 bootloader unlocker with auto-detection."""
 import argparse
 import datetime
+import importlib
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -194,6 +197,150 @@ def _status_q3(props, log):
 
 
 # ---------------------------------------------------------------------------
+# Quest 3S (panther) branch (uses the contributed engines/panther engine)
+# ---------------------------------------------------------------------------
+def _panther_res(res):
+    """Directory holding the bundled Quest 3S (panther) engine files."""
+    for cand in (os.path.join(res, "panther"), os.path.join(res, "engines", "panther", "src")):
+        if os.path.isdir(cand):
+            return cand
+    return os.path.join(res, "panther")
+
+
+def _run_panther_child():
+    """Internal re-exec entry: run the bundled Quest 3S (panther) engine in a clean process.
+
+    The panther engine has its own top-level module names (rop_unlock, tw/*) that collide
+    with the Quest 3 engine, so the wrapper launches it in a separate process selected by
+    QUESTUNLOCKER_PANTHER_CHILD=unlock|relock|selftest and relays its output into the log.
+    """
+    action = os.environ.get("QUESTUNLOCKER_PANTHER_CHILD", "")
+    res = common.resource_root()
+    src = _panther_res(res)
+    if not os.path.isdir(src):
+        print("[!] bundled Quest 3S (panther) engine not found at %s" % src, flush=True)
+        return 2
+    os.chdir(src)
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    if action == "selftest":
+        ru = importlib.import_module("rop_unlock")
+        pu = importlib.import_module("panther_bypass_unlock")
+        pr = importlib.import_module("panther_relock")
+        ru.init_tw("./tw")
+        code = ru.km_file_va(0x1ACBC, 16).hex()
+        exp = pu.load_expected()
+        if set(exp) != {"boot_a", "vbmeta_a", "system_a"} or not all(len(v) == 64 for v in exp.values()):
+            raise SystemExit("panther stock-hash table malformed: %r" % (exp,))
+        if pu.BUILD != pr.BUILD:
+            raise SystemExit("panther engine build mismatch: %r vs %r" % (pu.BUILD, pr.BUILD))
+        print("PANTHER_SELFTEST_OK code_1acbc=%s count_off=%#x unlock_bits=%#x build=%s" % (
+            code, ru.COUNT_OFF, ru.STATE_UNLOCK_BITS, pu.BUILD), flush=True)
+        return 0
+    modname = "panther_relock" if action == "relock" else "panther_bypass_unlock"
+    mod = importlib.import_module(modname)
+    # Keep RPMB dumps in the per-user temp dir instead of the author's Linux path
+    # (/tmp/opencode/...) so the engine also works on Windows; engine source stays untouched.
+    mod.TMP = os.path.join(tempfile.gettempdir(), "QuestUnlocker", "panther_partitions")
+    serial = os.environ.get("QUESTUNLOCKER_PANTHER_SERIAL") or ""
+    old_argv = sys.argv
+    sys.argv = [modname + ".py"] + (["--serial", serial] if serial else [])
+    try:
+        mod.main()
+    finally:
+        sys.argv = old_argv
+    return 0
+
+
+def run_quest3s_branch(res, serial, args, log):
+    action = "relock" if getattr(args, "panther_relock", False) else "unlock"
+    env = dict(os.environ)
+    env["QUESTUNLOCKER_PANTHER_CHILD"] = action
+    if serial:
+        env["QUESTUNLOCKER_PANTHER_SERIAL"] = serial
+    cmd = [sys.executable]
+    if not getattr(sys, "frozen", False):
+        cmd.append(os.path.abspath(__file__))
+    log("[*] Launching bundled Quest 3S (panther) engine in a separate process (%s)..." % action)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            bufsize=1, env=env)
+    try:
+        for line in proc.stdout:
+            log(line.rstrip("\r\n"))
+        rc = proc.wait()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    if rc != 0:
+        raise common.QuestUnlockerError(
+            "Quest 3S (panther) %s engine exited with code %d (nothing else was attempted)." % (action, rc))
+    log("")
+    log("=" * 72)
+    if action == "unlock":
+        log("  Quest 3S (panther) critical unlock write finished (RPMB OVR0 flags + count=0).")
+        log("=" * 72)
+        log("  Next steps (manual, as documented for the panther engine):")
+        log("    1. adb reboot bootloader; fastboot getvar unlocked -> yes; fastboot oem device-info ->")
+        log("       Device unlocked: true / Device critical unlocked: true")
+        log("    2. fastboot erase metadata; fastboot erase userdata; fastboot erase vision; fastboot erase misc")
+        log("    3. fastboot reboot - first boot sets up fresh unlocked-state keys")
+        log("  No boot/vbmeta/system partitions were modified by this engine.")
+    else:
+        log("  Quest 3S (panther) relock write finished (RPMB OVR0 flags cleared, count=1).")
+        log("=" * 72)
+        log("  /data FBE keys are bound to the unlocked state - a factory wipe (metadata/userdata/")
+        log("  vision/misc) is normally required before Android boots cleanly again.")
+        log("  Reboot to bootloader and check fastboot oem device-info (Device unlocked: false).")
+    return 0
+
+
+def _status_q3s(props, log):
+    def g(k):
+        return (props.get(k) or "").strip()
+
+    log("[*] QuestUnlocker status (read-only; nothing was changed):")
+    log("    model=%r device=%r hardware=%r slot=%r" % (
+        g("ro.product.model"), g("ro.product.device"),
+        g("ro.boot.hardware") or g("ro.hardware"), g("ro.boot.slot_suffix")))
+    log("    build=%r display=%r kernel=%r" % (
+        g("ro.build.version.incremental"), g("ro.build.display.id"), g("uname_r")))
+    log("    flash.locked=%r verifiedbootstate=%r vbmeta.device_state=%r" % (
+        g("ro.boot.flash.locked"), g("ro.boot.verifiedbootstate"), g("ro.boot.vbmeta.device_state")))
+    log("    SELinux=%r boot_completed=%r serial=%r" % (
+        g("getenforce"), g("sys.boot_completed"), g("ro.serialno") or g("ro.boot.serialno")))
+    problems = []
+    if "quest 3s" not in g("ro.product.model").lower():
+        problems.append("ro.product.model=%r (expected %r)" % (g("ro.product.model"), common.Q3S_MODEL))
+    if g("ro.product.device") != common.Q3S_CODENAME:
+        problems.append("ro.product.device=%r (expected %r)" % (g("ro.product.device"), common.Q3S_CODENAME))
+    if g("ro.build.display.id") != common.Q3S_DISPLAY:
+        problems.append("ro.build.display.id=%r (expected %r)" % (g("ro.build.display.id"), common.Q3S_DISPLAY))
+    if g("ro.build.version.incremental") != common.Q3S_BUILD:
+        problems.append("build %r is not the supported Quest 3S build %s" % (
+            g("ro.build.version.incremental"), common.Q3S_BUILD))
+    if g("ro.boot.slot_suffix") not in ("_a", "_b"):
+        problems.append("unexpected slot suffix %r" % g("ro.boot.slot_suffix"))
+    if g("sys.boot_completed") != "1":
+        problems.append("Android is not fully booted (sys.boot_completed=%r)" % g("sys.boot_completed"))
+    if problems:
+        for p in problems:
+            log("    [FAIL] %s" % p)
+        log("    NOT ready / NOT supported.")
+        return 2
+    locked = g("ro.boot.flash.locked")
+    vbs = g("ro.boot.verifiedbootstate")
+    state = "locked" if (locked == "1" or vbs == "green") else ("unlocked" if (locked == "0" and vbs == "orange") else "unknown")
+    log("    SUPPORTED Quest 3S (panther) on build %s. Current state: %s." % (g("ro.build.version.incremental"), state))
+    log("    [note] Quest 3S engine: keymaster64 ROP writes RPMB OVR0 state bits and unlocked-reboot-count=0")
+    log("           (no boot/vbmeta/system flashing). Requires a per-boot root shell (su) and")
+    log("           /data/local/tmp/{cc_passthrough,rpmb_dump}.")
+    log("    [note] Use --panther-relock to restore the locked state (flags cleared, count=1).")
+    if state == "locked":
+        log("    [note] First-time unlock wipes /data (FBE keys are bound to the locked state); back up first.")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # Quest 2 branch (uses the bundled Quest2Unlocker engine)
 # ---------------------------------------------------------------------------
 def _q2_data_dir(args):
@@ -359,9 +506,10 @@ def _resolve_target(res, args, log):
             (props.get("uname_r") or "").strip()))
         if kind is None:
             raise common.QuestUnlockerError(
-                "Unsupported or unidentified device. QuestUnlocker supports Meta Quest 2 (hollywood, builds %s) and "
-                "Meta Quest 3 (eureka, builds %s). Detected model=%r device=%r build=%r. Nothing was changed."
-                % (" / ".join(common.Q2_BUILDS), " / ".join(common.Q3_BUILDS),
+                "Unsupported or unidentified device. QuestUnlocker supports Meta Quest 2 (hollywood, builds %s), "
+                "Meta Quest 3 (eureka, builds %s) and Meta Quest 3S (panther, build %s). "
+                "Detected model=%r device=%r build=%r. Nothing was changed."
+                % (" / ".join(common.Q2_BUILDS), " / ".join(common.Q3_BUILDS), common.Q3S_BUILD,
                    (props.get("ro.product.model") or "").strip(),
                    (props.get("ro.product.device") or "").strip(),
                    (props.get("ro.build.version.incremental") or "").strip()))
@@ -383,10 +531,10 @@ def _resolve_target(res, args, log):
         saved = _q3_pending_state(fserial)
         log("[*] Device %s is in fastboot mode (detected: %s)." % (fserial, kind or "unknown"))
         if getattr(args, "fix_recovery", False):
-            if kind == "quest3":
+            if kind in ("quest3", "quest3s"):
                 raise common.QuestUnlockerError(
-                    "--fix-recovery is Quest 2 only. The connected fastboot device identifies as a Quest 3 (eureka). "
-                    "Nothing was changed.")
+                    "--fix-recovery is Quest 2 only. The connected fastboot device identifies as a %s. "
+                    "Nothing was changed." % ("Quest 3 (eureka)" if kind == "quest3" else "Quest 3S (panther)"))
             if kind != "quest2" and not _q2_known_serial(fserial, args):
                 raise common.QuestUnlockerError(
                     "A fastboot device is connected but could not be positively identified as a Quest 2 (hollywood), "
@@ -396,6 +544,11 @@ def _resolve_target(res, args, log):
                 % (kind or "known Quest 2 serial"))
             out.update(transport="fastboot", serial=fserial, kind="quest2", props={})
             return out
+        if kind == "quest3s":
+            raise common.QuestUnlockerError(
+                "The Quest 3S (panther) is in fastboot mode. Boot it normally into Android (home screen), enable "
+                "USB debugging and re-run QuestUnlocker. The Quest 3S engine works in adb mode and needs a per-boot "
+                "root shell (su) with /data/local/tmp/{cc_passthrough,rpmb_dump}. Nothing was changed.")
         if kind == "quest3" or saved is not None:
             if saved is not None:
                 out.update(transport="fastboot", serial=fserial, kind="quest3")
@@ -419,8 +572,8 @@ def _resolve_target(res, args, log):
             "system. Your data may be corrupt\", run QuestUnlocker with --fix-recovery (Quest 2 boot fix, no data wipe)."
             % rec[0])
     raise common.QuestUnlockerError(
-        "No Quest headset found in adb or fastboot mode. Connect the Quest 2 or Quest 3 via USB, enable Developer "
-        "Mode + USB Debugging, unlock it to the home screen and accept the USB debugging prompt.")
+        "No Quest headset found in adb or fastboot mode. Connect the Quest 2, Quest 3 or Quest 3S via USB, enable "
+        "Developer Mode + USB Debugging, unlock it to the home screen and accept the USB debugging prompt.")
 
 
 def _q2_target_text():
@@ -457,6 +610,28 @@ def _confirm_action(kind, props, args, log):
             print("WARNING: First-time unlocking ERASES ALL USER DATA AND APPS on the headset")
             print("         (already-unlocked headsets are not wiped). Back up anything important first.")
         print("Only for Meta Quest 3 on the %d supported builds (including 52345320035400520)." % len(common.Q3_BUILDS))
+        print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
+    elif kind == "quest3s":
+        if getattr(args, "panther_relock", False):
+            print("  - Quest 3S (panther) RELOCK: verify unlocked/orange state and stock boot/vbmeta/system hashes,")
+            print("    then via keymaster64 ROP clear RPMB OVR0 state bits 0/1 (all other bits preserved) and set")
+            print("    unlocked-reboot-count (+0x9f8) back to 1")
+            print("  - NO boot/vbmeta/system flashing; /data FBE keys are bound to the unlocked state, so a")
+            print("    factory wipe (metadata/userdata/vision/misc) is normally required before Android boots again")
+        else:
+            print("  - Quest 3S (panther) CRITICAL UNLOCK: verify locked/green state and stock boot/vbmeta/system")
+            print("    hashes, then via keymaster64 ROP set RPMB OVR0 state bit 0 (unlocked), then bit 1 (critical),")
+            print("    preserving all other bits (e.g. 0x6014 -> 0x6015 -> 0x6017), and set")
+            print("    unlocked-reboot-count (+0x9f8) 1 -> 0 (Unlimited) so ABL's EnforceBootCountLimit does not")
+            print("    auto-relock on the first reboot")
+            print("  - NO boot/vbmeta/system flashing (stock partitions stay untouched)")
+            print("  - first unlock wipes /data (FBE keys are bound to the locked state)")
+            print()
+            print("WARNING: First-time unlocking ERASES ALL USER DATA AND APPS on the Quest 3S. Back up first.")
+        print("  - requires a per-boot root shell (su) and /data/local/tmp/{cc_passthrough,rpmb_dump} on the headset")
+        print("  - manual post-steps (bootloader verify + factory wipe via fastboot) are printed when the engine finishes")
+        print()
+        print("Only for Meta Quest 3S (panther) on build %s (display %s)." % (common.Q3S_BUILD, common.Q3S_DISPLAY))
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     else:
         if getattr(args, "fix_recovery", False):
@@ -546,12 +721,17 @@ def _run_setup(res, args):
 
 
 def main(argv=None):
+    if os.environ.get("QUESTUNLOCKER_PANTHER_CHILD"):
+        return _run_panther_child()
     ap = argparse.ArgumentParser(
         prog="QuestUnlocker",
-        description="Unified bootloader unlock/restore tool for Meta Quest 2 (hollywood) and Meta Quest 3 (eureka) "
-                    "with automatic headset + firmware detection.")
-    ap.add_argument("--check", action="store_true", help="run offline self-test of both engines (no headset needed)")
+        description="Unified bootloader unlock/restore tool for Meta Quest 2 (hollywood), Meta Quest 3 (eureka) and "
+                    "Meta Quest 3S (panther) with automatic headset + firmware detection.")
+    ap.add_argument("--check", action="store_true", help="run offline self-test of all engines (no headset needed)")
     ap.add_argument("--status", action="store_true", help="read-only device/firmware/state report; changes nothing")
+    ap.add_argument("--panther-relock", action="store_true",
+                    help="Quest 3S (panther) only: restore the locked state (clear RPMB OVR0 state bits, set "
+                         "unlocked-reboot-count=1) via the keymaster64 ROP; no boot/vbmeta/system flashing")
     ap.add_argument("--restore", metavar="MANIFEST", default=None,
                     help="Quest 2 only: restore OVR0 to YOUR OWN Phase 1 baseline manifest and reboot locked/green")
     ap.add_argument("--fix-recovery", action="store_true",
@@ -617,6 +797,11 @@ def main(argv=None):
     if args.wipe_data and not args.fix_recovery:
         print("ERROR: --wipe-data requires --fix-recovery (Quest 2 recovery repair).")
         return 2
+    if args.panther_relock and (args.restore is not None or args.fix_recovery or args.resume_fastboot
+                                or args.wipe or args.build is not None):
+        print("ERROR: --panther-relock (Quest 3S only) cannot be combined with --restore/--fix-recovery/"
+              "--resume-fastboot/--wipe/--build.")
+        return 2
 
     base_data = os.path.abspath(os.path.expanduser(args.data_dir)) if args.data_dir else common.default_data_dir()
     log_path = os.path.join(base_data, "logs", "questunlocker-%s.log"
@@ -637,18 +822,23 @@ def main(argv=None):
         elif args.status:
             if kind == "quest3":
                 rc = _status_q3(tgt["props"], log)
+            elif kind == "quest3s":
+                rc = _status_q3s(tgt["props"], log)
             else:
                 rc = _status_q2(res, tgt["serial"], args, log)
         else:
             if args.restore is not None and kind != "quest2":
                 raise common.QuestUnlockerError(
-                    "--restore is only supported for Meta Quest 2. The connected headset is a Quest 3.")
+                    "--restore is only supported for Meta Quest 2. The connected headset is a Quest 3 or Quest 3S.")
             if args.fix_recovery and kind != "quest2":
                 raise common.QuestUnlockerError(
-                    "--fix-recovery is only supported for Meta Quest 2. The connected headset is a Quest 3.")
+                    "--fix-recovery is only supported for Meta Quest 2. The connected headset is a Quest 3 or Quest 3S.")
             if args.wipe_data and kind != "quest2":
                 raise common.QuestUnlockerError(
                     "--wipe-data is only supported for Meta Quest 2.")
+            if args.panther_relock and kind != "quest3s":
+                raise common.QuestUnlockerError(
+                    "--panther-relock is only supported for Meta Quest 3S (panther).")
             if (args.wipe or args.build is not None) and kind != "quest3":
                 raise common.QuestUnlockerError("--wipe and --build are Quest 3 fastboot-resume options only.")
             if not _confirm_action(kind, tgt["props"], args, log):
@@ -658,6 +848,8 @@ def main(argv=None):
             elif kind == "quest3":
                 rc = run_quest3_branch(res, tgt["serial"], args, log,
                                        fastboot_only=(tgt["transport"] == "fastboot"))
+            elif kind == "quest3s":
+                rc = run_quest3s_branch(res, tgt["serial"], args, log)
             else:
                 rc = run_quest2_branch(res, tgt["serial"], args, log)
         log("")
