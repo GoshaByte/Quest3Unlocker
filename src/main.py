@@ -447,6 +447,7 @@ def run_quest2_branch(res, serial, args, log):
         known_q2=_q2_known_serial(serial, args),
         set_enforcing_with_root=bool(getattr(args, "set_enforcing_with_root", False)),
         allow_permissive_root=bool(getattr(args, "allow_permissive_root", False)),
+        fix_recovery_build=args.build,
     )
     try:
         if a2.fix_recovery:
@@ -518,6 +519,16 @@ def _resolve_target(res, args, log):
                 + (" On Windows the 'USB Update Mode' bootloader needs its own USB driver: in Device Manager update the "
                    "headset device to the Meta/Oculus ADB driver bootloader interface (android_winusb.inf) or bind it to "
                    "WinUSB with Zadig, then retry (issue #19)." if os.name == "nt" else ""))
+        _fbkind = common.identify_fastboot(fb_exe, serial)
+        if _fbkind == "quest2":
+            raise common.QuestUnlockerError(
+                "The headset in fastboot is a Meta Quest 2 (hollywood), not a Quest 3. --resume-fastboot is Quest 3 "
+                "only. For a Quest 2 use --fix-recovery (it applies the vbmeta flags=3 boot fix and boots Android) - "
+                "add --wipe-data if it keeps returning to recovery (factory reset, erases all user data).")
+        if _fbkind == "quest3s":
+            raise common.QuestUnlockerError(
+                "The headset in fastboot is a Meta Quest 3S (panther), not a Quest 3. --resume-fastboot is Quest 3 "
+                "only; boot the Quest 3S normally into Android and run QuestUnlocker in adb mode.")
         out.update(transport="fastboot", serial=serial, kind="quest3")
         log("[*] Detected Quest 3 in fastboot mode: %s" % serial)
         return out
@@ -602,9 +613,11 @@ def _resolve_target(res, args, log):
                 "--resume-fastboot --build <build> (add --wipe if this was an unfinished first-time unlock).")
         if kind == "quest2":
             raise common.QuestUnlockerError(
-                "The Quest 2 is in fastboot mode. Boot it normally into Android (home screen), enable USB debugging "
-                "and re-run QuestUnlocker. If it is stuck in recovery / boots to \"Can't load Android system. Your "
-                "data may be corrupt\", re-run with --fix-recovery.")
+                "The Quest 2 is in fastboot mode. If an unlock run was interrupted and the bootloader is unlocked, "
+                "re-run with --fix-recovery (applies the vbmeta flags=3 boot fix, clears misc and boots Android; add "
+                "--wipe-data if it still lands in recovery - that factory-resets the headset). If the bootloader is "
+                "still locked, run 'fastboot reboot' / choose Boot Device, then boot it normally into Android, enable "
+                "USB debugging and re-run QuestUnlocker.")
         raise common.QuestUnlockerError(
             "A device is in fastboot mode, but its model could not be identified. Boot it to Android, or for an "
             "interrupted Quest 3 flash use --resume-fastboot.")
@@ -680,6 +693,11 @@ def _confirm_action(kind, props, args, log):
         if getattr(args, "fix_recovery", False):
             print("  - Quest 2 recovery repair (--fix-recovery): flash active-slot vbmeta/vbmeta_system/vbmeta_vendor")
             print("    with flags=3 (stock OTA images, only byte 123 changed; disables AVB verification + dm-verity)")
+            if getattr(args, "build", None):
+                print("  - Using Quest 2 build %s for the vbmeta images." % args.build)
+            else:
+                print("  - Build: auto-detected from the previous Quest 2 run for this serial (or pass --build %s)"
+                      % "/".join(common.Q2_BUILDS))
             print("  - erase misc BCB (stale recovery/wipe prompt), fastboot continue, boot Android and verify")
             if getattr(args, "wipe_data", False):
                 print("  - WIPE metadata/userdata/vision (factory reset) because old locked-state userdata cannot")
@@ -811,8 +829,10 @@ def main(argv=None):
                     help="Quest 3 only: resume flashing boot/vbmeta directly from fastboot mode")
     ap.add_argument("--wipe", action="store_true",
                     help="Quest 3 only: with --resume-fastboot, wipe metadata/userdata/vision (required after first-time unlock)")
-    ap.add_argument("--build", choices=common.Q3_BUILDS, default=None,
-                    help="Quest 3 only: explicit build id when resuming in fastboot without saved state")
+    ap.add_argument("--build", choices=tuple(common.Q3_BUILDS) + tuple(common.Q2_BUILDS), default=None,
+                    help="explicit build id: with --resume-fastboot (Quest 3, one of the 29 Q3 builds) or with "
+                         "--fix-recovery (Quest 2, one of %s; optional - otherwise auto-detected from the previous "
+                         "run for this serial)" % ", ".join(common.Q2_BUILDS))
     ap.add_argument("--setup", action="store_true", help="Linux only: install host dependencies and USB udev rules")
     ap.add_argument("--from-source", action="store_true", help="with --setup: build adb/fastboot and native deps from source")
     ap.add_argument("--version", action="store_true", help="print version and exit")
@@ -913,8 +933,23 @@ def main(argv=None):
             if getattr(args, "allow_permissive_root", False) and kind != "quest2":
                 raise common.QuestUnlockerError(
                     "--allow-permissive-root is only supported for Meta Quest 2.")
-            if (args.wipe or args.build is not None) and kind != "quest3":
-                raise common.QuestUnlockerError("--wipe and --build are Quest 3 fastboot-resume options only.")
+            if args.wipe and kind != "quest3":
+                raise common.QuestUnlockerError("--wipe is a Quest 3 --resume-fastboot option only.")
+            if args.build is not None:
+                if kind == "quest3":
+                    if not args.resume_fastboot or args.build not in common.Q3_BUILDS:
+                        raise common.QuestUnlockerError(
+                            "--build with a Quest 3 requires --resume-fastboot and a Quest 3 build id (one of the 29 "
+                            "supported Q3 builds); for Quest 2 use --fix-recovery with one of %s."
+                            % ", ".join(common.Q2_BUILDS))
+                elif kind == "quest2":
+                    if not args.fix_recovery or args.build not in common.Q2_BUILDS:
+                        raise common.QuestUnlockerError(
+                            "--build on Quest 2 is only valid with --fix-recovery and a supported Quest 2 build id (%s)."
+                            % ", ".join(common.Q2_BUILDS))
+                else:
+                    raise common.QuestUnlockerError(
+                        "--build is only supported for Quest 3 --resume-fastboot and Quest 2 --fix-recovery.")
             if not _confirm_action(kind, tgt["props"], args, log):
                 log("")
                 log("[*] Cancelled (nothing was changed).")
