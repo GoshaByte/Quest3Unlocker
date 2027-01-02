@@ -446,6 +446,7 @@ def run_quest2_branch(res, serial, args, log):
         wipe_data=bool(getattr(args, "wipe_data", False)),
         known_q2=_q2_known_serial(serial, args),
         set_enforcing_with_root=bool(getattr(args, "set_enforcing_with_root", False)),
+        allow_permissive_root=bool(getattr(args, "allow_permissive_root", False)),
     )
     try:
         if a2.fix_recovery:
@@ -473,7 +474,8 @@ def run_quest2_branch(res, serial, args, log):
             else:
                 info = q2core.collect_info(dev)
                 q2core.print_device_report(log, info)
-                verdict = q2core.evaluate_gate(info)
+                _ap = bool(getattr(q2core, "_allow_permissive_active", lambda: False)())
+                verdict = q2core.evaluate_gate(info, allow_permissive=_ap)
                 log("    gate: ok=%s state=%s problems=%s" % (verdict["ok"], verdict["state"], verdict["problems"]))
                 if verdict["state"] in ("locked", "unlocked") and verdict["ok"]:
                     q2core.sg_read_ovr0_diagnostic(dev, log)
@@ -512,7 +514,10 @@ def _resolve_target(res, args, log):
             if len(fbs) > 1:
                 raise common.QuestUnlockerError("Multiple fastboot devices connected (%s). Pass --serial <SERIAL>." % ", ".join(fbs))
             raise common.QuestUnlockerError(
-                "No fastboot device found. --resume-fastboot must be used on a Quest 3 that is in bootloader fastboot mode.")
+                "No fastboot device found. --resume-fastboot must be used on a Quest 3 that is in bootloader fastboot mode."
+                + (" On Windows the 'USB Update Mode' bootloader needs its own USB driver: in Device Manager update the "
+                   "headset device to the Meta/Oculus ADB driver bootloader interface (android_winusb.inf) or bind it to "
+                   "WinUSB with Zadig, then retry (issue #19)." if os.name == "nt" else ""))
         out.update(transport="fastboot", serial=serial, kind="quest3")
         log("[*] Detected Quest 3 in fastboot mode: %s" % serial)
         return out
@@ -720,6 +725,10 @@ def _confirm_action(kind, props, args, log):
             print("  - --set-enforcing-with-root: if an existing root shell is found and SELinux is Permissive, the")
             print("    tool will run 'setenforce 1' before the gate (some per-boot root providers may freeze the")
             print("    UI when switched at runtime - a reboot recovers)")
+        if getattr(args, "allow_permissive_root", False):
+            print("  - --allow-permissive-root: if an existing root shell is found and SELinux is Permissive, the")
+            print("    tool will NOT switch SELinux; the unlock chain runs while staying Permissive (experimental;")
+            print("    for root providers that freeze when switched to Enforcing at runtime)")
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     print()
     try:
@@ -787,6 +796,10 @@ def main(argv=None):
                     help="Quest 2 only: if an existing root shell is detected and SELinux is Permissive, run "
                          "'setenforce 1' for the session before the gate (off by default: some per-boot root "
                          "providers can freeze the UI when switched to Enforcing at runtime, issue #37)")
+    ap.add_argument("--allow-permissive-root", action="store_true",
+                    help="Quest 2 only: with an existing root shell (su uid 0) and SELinux Permissive, do NOT "
+                         "switch to Enforcing (no 'setenforce 1' - which freezes Singularity-style root providers, "
+                         "issue #37); run the unlock chain while staying Permissive (opt-in, experimental)")
     ap.add_argument("--yes", action="store_true", help="skip the YES confirmation prompt")
     ap.add_argument("--no-pause", action="store_true", help="do not wait for Enter before closing")
     ap.add_argument("--serial", default=None, help="adb/fastboot serial of the target headset")
@@ -848,6 +861,15 @@ def main(argv=None):
         print("ERROR: --panther-relock (Quest 3S only) cannot be combined with --restore/--fix-recovery/"
               "--resume-fastboot/--wipe/--build.")
         return 2
+    if args.allow_permissive_root and args.set_enforcing_with_root:
+        print("ERROR: --allow-permissive-root and --set-enforcing-with-root are mutually exclusive.")
+        return 2
+    if args.allow_permissive_root and (args.restore is not None or args.fix_recovery or args.resume_fastboot
+                                       or args.panther_relock or args.status or args.wipe or args.build is not None):
+        print("ERROR: --allow-permissive-root is for the Quest 2 unlock / critical-upgrade flow only "
+              "(cannot be combined with --status/--restore/--fix-recovery/--resume-fastboot/--panther-relock/"
+              "--wipe/--build).")
+        return 2
 
     base_data = os.path.abspath(os.path.expanduser(args.data_dir)) if args.data_dir else common.default_data_dir()
     log_path = os.path.join(base_data, "logs", "questunlocker-%s.log"
@@ -888,6 +910,9 @@ def main(argv=None):
             if getattr(args, "set_enforcing_with_root", False) and kind != "quest2":
                 raise common.QuestUnlockerError(
                     "--set-enforcing-with-root is only supported for Meta Quest 2.")
+            if getattr(args, "allow_permissive_root", False) and kind != "quest2":
+                raise common.QuestUnlockerError(
+                    "--allow-permissive-root is only supported for Meta Quest 2.")
             if (args.wipe or args.build is not None) and kind != "quest3":
                 raise common.QuestUnlockerError("--wipe and --build are Quest 3 fastboot-resume options only.")
             if not _confirm_action(kind, tgt["props"], args, log):

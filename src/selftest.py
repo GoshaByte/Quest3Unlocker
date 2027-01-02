@@ -43,7 +43,12 @@ def run_check(res, log=print):
                 "assets/stock_hashes_52242990024200150.json",
                 "assets/vbmeta_52242990024200150/vbmeta.img",
                 "assets/vbmeta_52242990024200150/vbmeta_system.img",
-                "assets/vbmeta_52242990024200150/vbmeta_vendor.img"):
+                "assets/vbmeta_52242990024200150/vbmeta_vendor.img",
+                "work/lkm/k3rw_52202280028100150.ko",
+                "assets/stock_hashes_52202280028100150.json",
+                "assets/vbmeta_52202280028100150/vbmeta.img",
+                "assets/vbmeta_52202280028100150/vbmeta_system.img",
+                "assets/vbmeta_52202280028100150/vbmeta_vendor.img"):
         p = os.path.join(q2, *rel.split("/"))
         _require(os.path.exists(p), "missing Quest 2 engine file: " + rel)
     for rel in ("panther_bypass_unlock.py", "panther_relock.py", "rop_unlock.py",
