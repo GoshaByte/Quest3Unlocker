@@ -448,7 +448,16 @@ def run_quest2_branch(res, serial, args, log):
         set_enforcing_with_root=bool(getattr(args, "set_enforcing_with_root", False)),
         allow_permissive_root=bool(getattr(args, "allow_permissive_root", False)),
         fix_recovery_build=args.build,
+        phase1_manifest=getattr(args, "phase1_manifest", None),
     )
+    if getattr(args, "phase1_manifest", None) and not a2.fix_recovery and args.restore is None:
+        _p1m = os.path.abspath(os.path.expanduser(args.phase1_manifest))
+        if not os.path.isfile(_p1m):
+            raise common.QuestUnlockerError("--phase1-manifest file not found: %s" % _p1m)
+        os.environ["Q2_SKIP_PHASE1"] = "1"
+        os.environ["Q2_PHASE1_MANIFEST"] = _p1m
+        log("[*] --phase1-manifest: skipping the read-only Phase 1 session; Phase 2A will verify the live OVR0 "
+            "against %s before writing." % _p1m)
     try:
         if a2.fix_recovery:
             rc, _ = q2core.flow_fix_recovery(dev, a2, log)
@@ -747,6 +756,9 @@ def _confirm_action(kind, props, args, log):
             print("  - --allow-permissive-root: if an existing root shell is found and SELinux is Permissive, the")
             print("    tool will NOT switch SELinux; the unlock chain runs while staying Permissive (experimental;")
             print("    for root providers that freeze when switched to Enforcing at runtime)")
+        if getattr(args, "phase1_manifest", None):
+            print("  - --phase1-manifest: SKIP the read-only Phase 1 Keymaster session; Phase 2A verifies the live")
+            print("    OVR0 against %s (byte-exact) before the single 0x203 write." % args.phase1_manifest)
         print("Keep the headset connected over USB and do not unplug it until the tool finishes.")
     print()
     try:
@@ -818,6 +830,12 @@ def main(argv=None):
                     help="Quest 2 only: with an existing root shell (su uid 0) and SELinux Permissive, do NOT "
                          "switch to Enforcing (no 'setenforce 1' - which freezes Singularity-style root providers, "
                          "issue #37); run the unlock chain while staying Permissive (opt-in, experimental)")
+    ap.add_argument("--phase1-manifest", metavar="MANIFEST", default=None,
+                    help="Quest 2 unlock only: skip the read-only Phase 1 Keymaster session and pass your own "
+                         "previously captured baseline manifest to Phase 2A (workaround when Phase 2A fails with "
+                         "'Could not recover B_km via pure-R TLS list path' because only the first Keymaster session "
+                         "after a clean boot works; Phase 2A still re-reads the live OVR0 and aborts unless it "
+                         "matches this manifest byte-exact)")
     ap.add_argument("--yes", action="store_true", help="skip the YES confirmation prompt")
     ap.add_argument("--no-pause", action="store_true", help="do not wait for Enter before closing")
     ap.add_argument("--serial", default=None, help="adb/fastboot serial of the target headset")
@@ -890,6 +908,14 @@ def main(argv=None):
               "(cannot be combined with --status/--restore/--fix-recovery/--resume-fastboot/--panther-relock/"
               "--wipe/--build).")
         return 2
+    if args.phase1_manifest and (args.status or args.restore is not None or args.fix_recovery or args.resume_fastboot
+                                 or args.panther_relock or args.wipe or args.wipe_data):
+        print("ERROR: --phase1-manifest is for the Quest 2 unlock flow only (cannot be combined with --status/"
+              "--restore/--fix-recovery/--resume-fastboot/--panther-relock/--wipe/--wipe-data).")
+        return 2
+    if args.phase1_manifest and not os.path.isfile(os.path.abspath(os.path.expanduser(args.phase1_manifest))):
+        print("ERROR: --phase1-manifest file not found: %s" % args.phase1_manifest)
+        return 2
 
     base_data = os.path.abspath(os.path.expanduser(args.data_dir)) if args.data_dir else common.default_data_dir()
     log_path = os.path.join(base_data, "logs", "questunlocker-%s.log"
@@ -933,6 +959,9 @@ def main(argv=None):
             if getattr(args, "allow_permissive_root", False) and kind != "quest2":
                 raise common.QuestUnlockerError(
                     "--allow-permissive-root is only supported for Meta Quest 2.")
+            if getattr(args, "phase1_manifest", None) and kind != "quest2":
+                raise common.QuestUnlockerError(
+                    "--phase1-manifest is only supported for Meta Quest 2.")
             if args.wipe and kind != "quest3":
                 raise common.QuestUnlockerError("--wipe is a Quest 3 --resume-fastboot option only.")
             if args.build is not None:

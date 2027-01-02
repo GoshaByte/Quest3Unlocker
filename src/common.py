@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "2.9.1"
+VERSION = "2.10.0"
 
 Q3_BUILDS = (
     "52433670017700520", "52433670023300520", "52433670026500520", "52433670028200520",
