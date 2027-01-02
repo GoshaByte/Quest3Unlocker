@@ -27,6 +27,18 @@ The two engines are kept as separate source zips (matching their upstream repos)
 
 `build.py` extracts both zips into `build/unified/{quest3,quest2}`, copies `engines/panther/src` to `build/unified/panther`, renames the Q3/Q2 `main.py`/`selftest.py` modules to avoid collisions (`q3_cli.py`, `q3_selftest.py`, `q2_selftest.py`), patches `resource_root()` in both cores to use `Q3_RES`/`Q2_RES` env dirs (and `_MEIPASS/quest3|quest2` when frozen), copies the unified wrapper, and builds a PyInstaller onefile console binary: `dist/QuestUnlocker.exe` on Windows, `dist/QuestUnlocker-linux-<arch>` (e.g. `QuestUnlocker-linux-x86_64`) on Linux. Engine `.py` files are bundled as data and imported at runtime; all stdlib modules they use are collected explicitly. On Linux the release workflow builds and `--check`-verifies the ELF binary on `ubuntu-latest`.
 
+### Data Structure
+
+### On Windows
+- Main Log:  `%LOCALAPPDATA%\QuestUnlocker\logs\questunlocker-<date>-<time>.log`
+- Quest 3 data: `%LOCALAPPDATA%\Quest3Unlocker\`
+- Quest 2 data: `%LOCALAPPDATA%\Quest2Unlocker\`
+
+### On Linux
+- Main Log: `$XDG_DATA_HOME/QuestUnlocker/logs/questunlocker-<date>-<time>.log`
+- Quest 3 data: `$XDG_DATA_HOME/Quest2Unlocker/`
+- Quest 2 data: `$XDG_DATA_HOME/Quest2Unlocker/`
+
 ### Building from source
 
 ```powershell
